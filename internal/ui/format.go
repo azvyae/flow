@@ -96,6 +96,9 @@ func shortFormat(f *core.AudioFormat) string {
 	return codecName(f.Codec)
 }
 
+// tierRates are the bitrates Spotify publishes for its quality steps.
+var tierRates = map[string]string{"low": "24 kbps", "normal": "96 kbps", "high": "160 kbps", "very_high": "320 kbps"}
+
 var tierNames = map[string]string{"low": "Low", "normal": "Normal", "high": "High", "very_high": "Very high", "lossless": "Lossless"}
 
 // badge is the quality in words. detail is empty when there is nothing
@@ -113,7 +116,7 @@ func formatBadge(f *core.AudioFormat) badge {
 		}
 		return b
 	}
-	b := badge{"lossy", "Lossy", tierNames[f.Tier]}
+	b := badge{"lossy", "Lossy", tierRates[f.Tier]}
 	if f.Codec != "" && f.Codec != "spotify" {
 		b.label = codecName(f.Codec)
 	}
@@ -128,6 +131,9 @@ var ldacRates = map[string]int{"hq": 990, "sq": 660, "mq": 330}
 // playbackBadge is the badge in the playback bar. Over Bluetooth the codec of
 // the link is the honest headline, whatever the file is.
 func playbackBadge(p core.SignalPath) badge {
+	if viaSpotifyApp(p) {
+		return badge{"spotify", "Spotify App", ""}
+	}
 	if p.Quality == "" {
 		return badge{}
 	}
@@ -171,4 +177,10 @@ func playbackBadge(p core.SignalPath) badge {
 		b = badge{"lossy", "Lossy", ""}
 	}
 	return b
+}
+
+// viaSpotifyApp reports that the Spotify app plays: Flow then cannot know the
+// quality, only where it is chosen.
+func viaSpotifyApp(p core.SignalPath) bool {
+	return p.Source != nil && p.Source.Codec == "spotify" && p.Source.Tier == ""
 }

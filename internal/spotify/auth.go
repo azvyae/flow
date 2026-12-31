@@ -51,7 +51,8 @@ const (
 	RedirectURI = "http://127.0.0.1:19836/callback"
 )
 
-// Scopes are the permissions Flow asks for, and nothing more:
+// Scopes are the permissions Flow always asks for (the Spotify app as the
+// player needs one more, see scopeReadPlayback):
 //
 //   - user-library-read: saved albums and Liked Songs
 //   - playlist-read-private: the user's playlists and their items
@@ -69,7 +70,22 @@ var Scopes = []string{
 	"user-modify-playback-state",
 }
 
-const scopeModifyPlayback = "user-modify-playback-state"
+const (
+	scopeModifyPlayback = "user-modify-playback-state"
+	// scopeReadPlayback is asked for only when the Spotify app is the player:
+	// finding this computer among the account's devices, and seeing what
+	// plays, need it. Soloist does not.
+	scopeReadPlayback = "user-read-playback-state"
+)
+
+// scopesFor is what a sign-in asks for.
+func scopesFor(appPlayer bool) []string {
+	out := append([]string(nil), Scopes...)
+	if appPlayer {
+		out = append(out, scopeReadPlayback)
+	}
+	return out
+}
 
 // refreshSkew is how long before its expiry an access token is renewed, so
 // a request does not fail on a token that dies in flight.
@@ -88,6 +104,7 @@ type authenticator struct {
 
 	mu         sync.Mutex
 	clientID   string
+	appPlayer  bool // the Spotify app is the player, so sign-ins ask for its scope too
 	token      *Token
 	loaded     bool
 	needReauth bool
@@ -186,12 +203,15 @@ type authState struct {
 	storeErr      error
 	scope         string
 	refreshExpiry time.Time
+	// canReadPlayback: the token carries what the app player needs.
+	canReadPlayback bool
 }
 
 func (a *authenticator) state() authState {
+	readable := a.hasScope(scopeReadPlayback) && a.hasScope(scopeModifyPlayback)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s := authState{clientID: a.clientID, needReauth: a.needReauth, storeErr: a.storeErr}
+	s := authState{canReadPlayback: readable, clientID: a.clientID, needReauth: a.needReauth, storeErr: a.storeErr}
 	if a.token != nil {
 		s.hasToken = true
 		s.scope = a.token.Scope
@@ -213,6 +233,13 @@ func (a *authenticator) hasScope(scope string) bool {
 		}
 	}
 	return false
+}
+
+// setAppPlayer says whether the next sign-in asks for the app player's scope.
+func (a *authenticator) setAppPlayer(on bool) {
+	a.mu.Lock()
+	a.appPlayer = on
+	a.mu.Unlock()
 }
 
 // accessToken returns a token that is valid now, refreshing it first when
@@ -492,6 +519,7 @@ func (a *authenticator) startLogin(ctx context.Context) (*Login, error) {
 	}
 	a.mu.Lock()
 	clientID := a.clientID
+	scopes := strings.Join(scopesFor(a.appPlayer), " ")
 	prev := a.login
 	a.login = nil
 	closed := a.closed
@@ -533,7 +561,7 @@ func (a *authenticator) startLogin(ctx context.Context) (*Login, error) {
 		"response_type":         {"code"},
 		"redirect_uri":          {redirect},
 		"state":                 {state},
-		"scope":                 {strings.Join(Scopes, " ")},
+		"scope":                 {scopes},
 		"code_challenge_method": {"S256"},
 		"code_challenge":        {challengeS256(verifier)},
 	}
@@ -552,7 +580,7 @@ func (a *authenticator) startLogin(ctx context.Context) (*Login, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc(RedirectPath, func(w http.ResponseWriter, r *http.Request) {
-		a.handleCallback(lctx, w, r, login, host, clientID, redirect, state, verifier)
+		a.handleCallback(lctx, w, r, login, host, clientID, redirect, state, verifier, scopes)
 	})
 	srv := &http.Server{
 		Handler:           mux,
@@ -598,7 +626,7 @@ func (a *authenticator) startLogin(ctx context.Context) (*Login, error) {
 }
 
 func (a *authenticator) handleCallback(ctx context.Context, w http.ResponseWriter, r *http.Request, login *Login,
-	host, clientID, redirect, state, verifier string) {
+	host, clientID, redirect, state, verifier, scopes string) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		writeLoginPage(w, http.StatusMethodNotAllowed, false)
@@ -657,6 +685,10 @@ func (a *authenticator) handleCallback(ctx context.Context, w http.ResponseWrite
 		writeLoginPage(w, http.StatusOK, false)
 		login.finish(err)
 		return
+	}
+	if resp.Scope == "" {
+		// OAuth leaves the scope out when it is exactly what was asked for.
+		resp.Scope = scopes
 	}
 	now := a.now()
 	tok := &Token{

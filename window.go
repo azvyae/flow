@@ -33,6 +33,7 @@ type shell struct {
 	settings *app.SettingsService
 	keys     func(uintptr) (mediakeys.Session, error)
 	shutdown func()
+	files    *fileOpener
 
 	mu       sync.Mutex
 	wake     chan struct{}
@@ -42,10 +43,11 @@ type shell struct {
 	tray     *desktop.Tray
 	session  mediakeys.Session
 	stopKeys chan struct{}
+	token    string // activation token for the next frame
 }
 
-func newShell(logger *slog.Logger) *shell {
-	return &shell{logger: logger, wake: make(chan struct{}, 1)}
+func newShell(logger *slog.Logger, files *fileOpener) *shell {
+	return &shell{logger: logger, files: files, wake: make(chan struct{}, 1)}
 }
 
 func (sh *shell) request(change func(*windowRequests)) {
@@ -54,6 +56,8 @@ func (sh *shell) request(change func(*windowRequests)) {
 	change(&sh.want)
 	if sh.window != nil {
 		sh.window.Invalidate()
+		// Gio drops Invalidate while it renders a frame, so ask once more.
+		time.AfterFunc(50*time.Millisecond, sh.window.Invalidate)
 	}
 	select {
 	case sh.wake <- struct{}{}:
@@ -250,10 +254,10 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 	sh.ui.Attach(w)
 
 	var (
-		native                                        desktop.Parent
-		ops                                           op.Ops
-		mode                                          gio.WindowMode
-		metric                                        unit.Metric
+		native                                               desktop.Parent
+		ops                                                  op.Ops
+		mode                                                 gio.WindowMode
+		metric                                               unit.Metric
 		closing, quitting, reopening, wayland, toTray, drawn bool
 	)
 	for {
@@ -340,6 +344,10 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			return waitInTray, nil
 		}
 
+		if drawn {
+			// Only a window on screen can come forward.
+			native.Activate(sh.takeToken())
+		}
 		native.DispatchActivation()
 		want := sh.takeRequests()
 		quitting = quitting || want.quit

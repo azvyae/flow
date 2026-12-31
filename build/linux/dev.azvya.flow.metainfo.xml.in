@@ -27,6 +27,26 @@
   <launchable type="desktop-id">dev.azvya.flow.desktop</launchable>
   <provides>
     <binary>flow</binary>
+    <mediatype>audio/flac</mediatype>
+    <mediatype>audio/x-flac</mediatype>
+    <mediatype>audio/mpeg</mediatype>
+    <mediatype>audio/mp3</mediatype>
+    <mediatype>audio/x-mp3</mediatype>
+    <mediatype>audio/x-mpeg</mediatype>
+    <mediatype>audio/x-mpg</mediatype>
+    <mediatype>audio/mp4</mediatype>
+    <mediatype>audio/m4a</mediatype>
+    <mediatype>audio/x-m4a</mediatype>
+    <mediatype>audio/vnd.wave</mediatype>
+    <mediatype>audio/wav</mediatype>
+    <mediatype>audio/x-wav</mediatype>
+    <mediatype>audio/x-aiff</mediatype>
+    <mediatype>audio/aiff</mediatype>
+    <mediatype>audio/x-aifc</mediatype>
+    <mediatype>audio/x-aiffc</mediatype>
+    <mediatype>audio/x-vorbis+ogg</mediatype>
+    <mediatype>audio/vorbis</mediatype>
+    <mediatype>audio/x-vorbis</mediatype>
   </provides>
   <url type="homepage">https://github.com/azvyae/flow</url>
   <url type="bugtracker">https://github.com/azvyae/flow/issues</url>

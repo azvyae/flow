@@ -22,6 +22,8 @@ type localPlayQueue struct {
 	loadedAt time.Time
 	finished bool
 	staged   []localStage
+
+	opened openedFiles
 }
 
 type localStage struct {

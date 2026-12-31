@@ -40,8 +40,10 @@ func main() {
 	slog.SetDefault(logger)
 	// Packaged builds set gioui.org/app.ID at link time.
 	gio.ID = appID
+	launch := desktop.NewLaunch(os.Args[1:])
+	files := newFileOpener()
 	go func() {
-		if err := run(logger); err != nil {
+		if err := run(logger, launch, files); err != nil {
 			logger.Error("flow stopped", "error", err)
 			os.Exit(1)
 		}
@@ -49,18 +51,25 @@ func main() {
 		// of the process, even after the last window is destroyed.
 		os.Exit(0)
 	}()
-	gio.Main()
+	// On macOS, opened files arrive as events instead of arguments.
+	for event := range gio.Events {
+		if e, ok := event.(gio.URLEvent); ok {
+			if path, ok := desktop.FilePath(e.URL); ok {
+				files.add([]string{path})
+			}
+		}
+	}
 	// AppKit can return while the worker is releasing process resources.
 	select {}
 }
 
-func run(logger *slog.Logger) error {
+func run(logger *slog.Logger, launch desktop.Launch, files *fileOpener) error {
 	started := time.Now()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	sh := newShell(logger)
-	primary, release, err := desktop.SingleInstance(ctx, appID, sh.show)
+	sh := newShell(logger, files)
+	primary, release, err := desktop.SingleInstance(ctx, appID, launch, sh.open)
 	if err != nil {
 		return fmt.Errorf("check for another Flow instance: %w", err)
 	}
@@ -68,6 +77,8 @@ func run(logger *slog.Logger) error {
 		return nil
 	}
 	defer release()
+	files.add(launch.Files)
+	sh.token = launch.Token
 	if err := wire(context.Background(), sh); err != nil {
 		return err
 	}
@@ -88,6 +99,12 @@ func run(logger *slog.Logger) error {
 	tray := desktop.NewTray(context.Background(), logger, sh.trayAction, sh.show, sh.Quit, sh.trayLost)
 	sh.attachTray(tray)
 	desktop.InstallMenu(sh.action)
+	go files.run(ctx, openSettle(), func(files []string) {
+		if runtime.GOOS == "darwin" {
+			sh.show() // no second start did
+		}
+		sh.playFiles(files)
+	})
 	stop := context.AfterFunc(ctx, sh.Quit)
 	defer stop()
 

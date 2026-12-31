@@ -39,9 +39,16 @@ func RestoreLocal(p *PlayerService, req core.PlayRequest, positionMs int64) erro
 }
 
 func (p *PlayerService) localTracks(ids []string) ([]core.Track, error) {
-	tracks, err := p.lib.TracksByID(p.ctx, ids)
+	known := ids
+	if slices.ContainsFunc(ids, isFileID) {
+		known = slices.DeleteFunc(slices.Clone(ids), isFileID)
+	}
+	tracks, err := p.lib.TracksByID(p.ctx, known)
 	if err != nil {
 		return nil, fmt.Errorf("read local tracks: %w", err)
+	}
+	if len(known) != len(ids) {
+		tracks = p.localQueue.opened.merge(ids, tracks)
 	}
 	return tracks, nil
 }
@@ -76,7 +83,7 @@ func (p *PlayerService) playLocal(req core.PlayRequest) error {
 	case req.ContextID == "":
 		tracks, err = p.localTracks(req.TrackIDs)
 		req.StartIndex = localStartIndex(req.TrackIDs, tracks, min(max(0, req.StartIndex), len(req.TrackIDs)-1))
-	case strings.HasPrefix(req.ContextID, "local:track:"):
+	case strings.HasPrefix(req.ContextID, "local:track:"), isFileID(req.ContextID):
 		tracks, err = p.localTracks([]string{req.ContextID})
 	case strings.HasPrefix(req.ContextID, sortedSongs):
 		tracks, err = p.sortedSongs(req.ContextID)
@@ -117,6 +124,9 @@ func (p *PlayerService) sortedSongs(contextID string) ([]core.Track, error) {
 func (p *PlayerService) startLocalQueue(tracks []core.Track, req core.PlayRequest, play bool, positionMs int64) error {
 	if len(tracks) == 0 {
 		return errors.New("there are no local tracks to play")
+	}
+	if play {
+		p.cancelStart()
 	}
 	q := &p.localQueue
 	items := q.entries(tracks)
@@ -202,7 +212,7 @@ func (p *PlayerService) selectPlayable(index, step int, play bool) error {
 }
 
 func (p *PlayerService) loadLocal(item core.QueueItem, play bool, at time.Duration) error {
-	path, err := p.lib.TrackPath(p.ctx, item.Track.ID)
+	path, err := p.trackPath(item.Track.ID)
 	if err != nil {
 		return p.loadFailed(item, "", err)
 	}
@@ -278,7 +288,7 @@ func (p *PlayerService) primeLocal() {
 		return
 	}
 	if next.item.UID != "" {
-		path, err := p.lib.TrackPath(p.ctx, next.item.Track.ID)
+		path, err := p.trackPath(next.item.Track.ID)
 		if err != nil {
 			p.clearFailedPreload(unplayable(next.item.Track, "", err), err)
 			return
@@ -418,7 +428,7 @@ func (p *PlayerService) localEventError(e audio.Event) error {
 	// The engine only ever holds the current track and the one after it.
 	from := max(0, p.localQueue.cursor)
 	for _, item := range p.localQueue.items[from:min(from+2, len(p.localQueue.items))] {
-		if path, err := p.lib.TrackPath(p.ctx, item.Track.ID); err == nil && path == e.Path {
+		if path, err := p.trackPath(item.Track.ID); err == nil && path == e.Path {
 			if worded := unplayable(item.Track, e.Path, e.Err); worded != nil {
 				return worded
 			}
@@ -429,7 +439,7 @@ func (p *PlayerService) localEventError(e audio.Event) error {
 }
 
 func (p *PlayerService) resetLocal() {
-	p.localQueue = localPlayQueue{cursor: -1, uid: p.localQueue.uid}
+	p.localQueue = localPlayQueue{cursor: -1, uid: p.localQueue.uid, opened: p.localQueue.opened}
 	s := &p.localState
 	s.Status, s.Error, s.PositionMs, s.PositionAt, s.DurationMs = core.StatusStopped, "", 0, 0, 0
 	s.SignalPath = core.SignalPath{Reasons: []string{}}

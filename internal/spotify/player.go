@@ -61,12 +61,8 @@ type Player struct {
 	run       int // the Soloist process last reported, 0 = none
 	syncing   bool
 	waiters   []chan struct{} // closed when the device becomes active
-	pending   PlayerEvent
 
-	notify chan struct{}
-	events chan PlayerEvent
-	stop   chan struct{}
-	once   sync.Once
+	feed *feed
 }
 
 func newPlayer(soloist *Soloist, api *Client, auth *authenticator, log *slog.Logger) *Player {
@@ -76,59 +72,23 @@ func newPlayer(soloist *Soloist, api *Client, auth *authenticator, log *slog.Log
 		auth:         auth,
 		log:          log,
 		activateWait: 5 * time.Second,
-		notify:       make(chan struct{}, 1),
-		events:       make(chan PlayerEvent),
-		stop:         make(chan struct{}),
+		feed:         newFeed(),
 	}
 	soloist.onEvent(p.handle)
 	soloist.onStatus(p.processChanged)
-	go p.pump()
 	return p
 }
 
 // Events returns the channel of change notifications. There is one channel
 // and it is meant for one reader (the player coordinator). It is closed by
 // Close.
-func (p *Player) Events() <-chan PlayerEvent { return p.events }
+func (p *Player) Events() <-chan PlayerEvent { return p.feed.events }
 
 // Close stops the notifications. It does not stop Soloist.
-func (p *Player) Close() { p.once.Do(func() { close(p.stop) }) }
-
-// pump delivers pending changes. Changes that pile up while the reader is
-// busy are merged, so the reader always gets the latest picture and the
-// socket's reader is never held up.
-func (p *Player) pump() {
-	defer close(p.events)
-	for {
-		select {
-		case <-p.notify:
-		case <-p.stop:
-			return
-		}
-		p.mu.Lock()
-		ev := p.pending
-		p.pending = PlayerEvent{}
-		p.mu.Unlock()
-		if !ev.State && !ev.Queue {
-			continue
-		}
-		select {
-		case p.events <- ev:
-		case <-p.stop:
-			return
-		}
-	}
-}
+func (p *Player) Close() { p.feed.close() }
 
 // changedLocked records a change; the caller holds p.mu.
-func (p *Player) changedLocked(state, queue bool) {
-	p.pending.State = p.pending.State || state
-	p.pending.Queue = p.pending.Queue || queue
-	select {
-	case p.notify <- struct{}{}:
-	default:
-	}
-}
+func (p *Player) changedLocked(state, queue bool) { p.feed.changed(state, queue) }
 
 // handle applies one Soloist event. It runs on the socket's reader
 // goroutine, so it only updates memory and never waits.
@@ -353,49 +313,12 @@ func (p *Player) Play(ctx context.Context, uri, startTrackURI string) error {
 	if err := p.ready(); err != nil {
 		return err
 	}
-	if startTrackURI != "" {
-		if kind, _, err := ParseURI(startTrackURI); err != nil || (kind != KindTrack && kind != KindEpisode) {
-			return fmt.Errorf("%w: the start must be a track: %q", ErrInvalidURI, startTrackURI)
-		}
+	req, kind, err := playRequest(ctx, p.api, uri, startTrackURI)
+	if err != nil {
+		return err
 	}
-
-	var req PlaybackRequest
-	socketCan := false
-	if uri == LikedSongsURI {
-		if p.api == nil {
-			return ErrNotLoggedIn
-		}
-		// Liked Songs has no context URI in Spotify's public interfaces, so
-		// it is played as a list of its tracks.
-		uris, err := p.api.likedURIs(ctx, startTrackURI, maxLikedPlayback)
-		if err != nil {
-			return err
-		}
-		req.URIs = uris
-	} else {
-		kind, _, err := ParseURI(uri)
-		if err != nil {
-			return err
-		}
-		switch kind {
-		case KindTrack, KindEpisode:
-			req.URIs = []string{uri}
-			socketCan = true
-		case KindAlbum, KindPlaylist:
-			req.ContextURI, req.OffsetURI = uri, startTrackURI
-			socketCan = startTrackURI == ""
-		case KindArtist:
-			// The Web API takes an artist as a context but documents the
-			// start offset for albums and playlists only; Soloist's "play"
-			// does not list artists at all.
-			if startTrackURI != "" {
-				return fmt.Errorf("%w: an artist cannot be started at a chosen track", ErrUnsupported)
-			}
-			req.ContextURI = uri
-		default:
-			return fmt.Errorf("%w: cannot play %q", ErrUnsupported, uri)
-		}
-	}
+	// The socket's "play" has no start position and does not list artists.
+	socketCan := startTrackURI == "" && kind != "" && kind != KindArtist
 
 	// Once Spotify has confirmed Premium for this sign-in, whatever the
 	// socket can start is started over the socket. Until then the Web API
@@ -409,17 +332,54 @@ func (p *Player) Play(ctx context.Context, uri, startTrackURI string) error {
 	return p.startViaAPI(ctx, req)
 }
 
-// PlayTracks plays an explicit list of track URIs, starting at startIndex
-// (for example the tracks of a search result). At most 100 are sent.
-func (p *Player) PlayTracks(ctx context.Context, uris []string, startIndex int) error {
-	if err := p.ready(); err != nil {
-		return err
+// playRequest turns what the interface asked for into a Web API request. The
+// kind is "" for Liked Songs.
+func playRequest(ctx context.Context, api *Client, uri, startTrackURI string) (PlaybackRequest, URIKind, error) {
+	var req PlaybackRequest
+	if startTrackURI != "" {
+		if kind, _, err := ParseURI(startTrackURI); err != nil || (kind != KindTrack && kind != KindEpisode) {
+			return req, "", fmt.Errorf("%w: the start must be a track: %q", ErrInvalidURI, startTrackURI)
+		}
 	}
+	if uri == LikedSongsURI {
+		if api == nil {
+			return req, "", ErrNotLoggedIn
+		}
+		// Liked Songs has no context URI in Spotify's public interfaces, so
+		// it is played as a list of its tracks.
+		uris, err := api.likedURIs(ctx, startTrackURI, maxLikedPlayback)
+		req.URIs = uris
+		return req, "", err
+	}
+	kind, _, err := ParseURI(uri)
+	if err != nil {
+		return req, "", err
+	}
+	switch kind {
+	case KindTrack, KindEpisode:
+		req.URIs = []string{uri}
+	case KindAlbum, KindPlaylist:
+		req.ContextURI, req.OffsetURI = uri, startTrackURI
+	case KindArtist:
+		// The Web API takes an artist as a context but documents the start
+		// offset for albums and playlists only.
+		if startTrackURI != "" {
+			return req, kind, fmt.Errorf("%w: an artist cannot be started at a chosen track", ErrUnsupported)
+		}
+		req.ContextURI = uri
+	default:
+		return req, kind, fmt.Errorf("%w: cannot play %q", ErrUnsupported, uri)
+	}
+	return req, kind, nil
+}
+
+// playableTracks is the part of an explicit list that a request can carry.
+func playableTracks(uris []string, startIndex int) ([]string, error) {
 	if startIndex < 0 || startIndex >= len(uris) {
 		startIndex = 0
 	}
 	list := make([]string, 0, min(len(uris), maxLikedPlayback))
-	for _, u := range uris[min(startIndex, len(uris)):] {
+	for _, u := range uris[startIndex:] {
 		if kind, _, err := ParseURI(u); err != nil || kind != KindTrack {
 			continue
 		}
@@ -428,7 +388,20 @@ func (p *Player) PlayTracks(ctx context.Context, uris []string, startIndex int) 
 		}
 	}
 	if len(list) == 0 {
-		return fmt.Errorf("%w: no playable track in the list", ErrInvalidURI)
+		return nil, fmt.Errorf("%w: no playable track in the list", ErrInvalidURI)
+	}
+	return list, nil
+}
+
+// PlayTracks plays an explicit list of track URIs, starting at startIndex
+// (for example the tracks of a search result). At most 100 are sent.
+func (p *Player) PlayTracks(ctx context.Context, uris []string, startIndex int) error {
+	if err := p.ready(); err != nil {
+		return err
+	}
+	list, err := playableTracks(uris, startIndex)
+	if err != nil {
+		return err
 	}
 	return p.startViaAPI(ctx, PlaybackRequest{URIs: list})
 }
@@ -734,6 +707,12 @@ type PlayerDetail struct {
 	Premium        PremiumState
 	Run            int   // number of the Soloist process that is alive, 0 = none
 	Err            error // why Soloist is not running, when it should be
+	// ComingBack is true while Soloist is wanted and being started again.
+	ComingBack bool
+	// Player is "app" or "soloist". The switch in internal/app fills it in.
+	Player string
+	// StartsItself means Play starts the player when it is not running.
+	StartsItself bool
 }
 
 // Detail returns the rest of the player's picture.
@@ -750,6 +729,7 @@ func (p *Player) Detail() PlayerDetail {
 		Premium:        p.premium,
 		Run:            soloist.run(),
 		Err:            soloist.Err,
+		ComingBack:     soloist.Wanted,
 	}
 	for name := range p.st.AvailableActions {
 		d.Actions[name] = true

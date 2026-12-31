@@ -54,6 +54,17 @@ var (
 	// ErrCommandTimeout means Soloist did not answer a command in time.
 	ErrCommandTimeout = errors.New("spotify: Soloist did not answer in time")
 
+	// ErrConsentRequired means the sign-in is from before Flow asked for the
+	// permission the Spotify app as a player needs: sign in once more.
+	ErrConsentRequired = errors.New("spotify: the sign-in may not read the playback state, sign in again")
+	// ErrAppNotFound means the Spotify app is not installed.
+	ErrAppNotFound = errors.New("spotify: the Spotify app was not found")
+	// ErrAppNotRunning means the Spotify app is closed, or did not come up.
+	ErrAppNotRunning = errors.New("spotify: the Spotify app is not running")
+	// ErrAppDevice means Spotify does not list this computer's Spotify app
+	// among the account's devices.
+	ErrAppDevice = errors.New("spotify: the Spotify app on this computer is not among the account's devices")
+
 	// ErrInvalidURI means a value is not a Spotify URI of the expected kind.
 	ErrInvalidURI = errors.New("spotify: not a valid Spotify URI")
 	// ErrUnsupported means the documented interfaces cannot do what was asked.

@@ -45,7 +45,19 @@ func readSettingsFile(path string) (settingsFile, error) {
 	if err := validateAppearance(file.Appearance); err != nil {
 		return settingsFile{}, err
 	}
+	if err := validateSpotifyPlayer(file.SpotifyPlayer); err != nil {
+		return settingsFile{}, err
+	}
 	return file, nil
+}
+
+func validateSpotifyPlayer(player string) error {
+	switch player {
+	case "", spotify.PlayerApp, spotify.PlayerSoloist:
+		return nil
+	default:
+		return fmt.Errorf("unknown Spotify player %q", player)
+	}
 }
 
 func validateAppearance(appearance string) error {
@@ -74,6 +86,9 @@ type SettingsService struct {
 func NewSettingsService(path string, initial core.Settings, local *audio.Player, remote *spotify.Service, emit func(string, any)) *SettingsService {
 	s := &SettingsService{path: path, local: local, remote: remote, emit: emit, current: initial}
 	s.applySpotifyOptions(initial)
+	if remote != nil {
+		remote.SetPlayer(initial.SpotifyPlayer)
+	}
 	return s
 }
 
@@ -106,6 +121,9 @@ func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	if err := validateAppearance(next.Appearance); err != nil {
 		return before, err
 	}
+	if err := validateSpotifyPlayer(next.SpotifyPlayer); err != nil {
+		return before, err
+	}
 	if before == next {
 		return before, nil
 	}
@@ -122,6 +140,9 @@ func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	}
 	if before.OutputDeviceID != next.OutputDeviceID || before.Exclusive != next.Exclusive || before.Normalization != next.Normalization {
 		s.applySpotifyOptions(next)
+	}
+	if before.SpotifyPlayer != next.SpotifyPlayer && s.remote != nil {
+		s.remote.SetPlayer(next.SpotifyPlayer)
 	}
 	s.mu.Lock()
 	s.current = next

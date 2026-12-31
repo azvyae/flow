@@ -4,6 +4,7 @@ package desktop
 
 /*
 #cgo LDFLAGS: -lwayland-client
+#include <stdlib.h>
 #include "activation_linux.h"
 */
 import "C"
@@ -21,6 +22,7 @@ type waylandActivation struct {
 
 	request chan activationRequest
 	active  activationRequest
+	pending string // token for this window, until the protocol is known
 }
 
 type activationRequest struct {
@@ -73,6 +75,7 @@ func (a *waylandActivation) dispatch() {
 	if a.native == nil {
 		return
 	}
+	a.activate(a.pending)
 	if a.active.result != nil {
 		var token *C.char
 		if C.flow_activation_response(a.native, &token) != 0 || a.active.ctx.Err() != nil {
@@ -91,6 +94,19 @@ func (a *waylandActivation) dispatch() {
 			}
 		default:
 		}
+	}
+}
+
+// activate also runs beside Gio's event loop.
+func (a *waylandActivation) activate(token string) {
+	a.pending = ""
+	if a.native == nil || token == "" {
+		return
+	}
+	value := C.CString(token)
+	defer C.free(unsafe.Pointer(value))
+	if C.flow_activation_activate(a.native, value) == 0 {
+		a.pending = token
 	}
 }
 
