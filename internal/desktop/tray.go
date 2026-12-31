@@ -31,8 +31,14 @@ func NewTray(ctx context.Context, logger *slog.Logger, action func(string), show
 		defer close(t.done)
 		menuCtx, stopMenu := context.WithCancel(ctx)
 		menuDone := make(chan struct{})
-		var menuReady atomic.Bool
+		var readyMu sync.Mutex
+		var menuReady, stopping bool
 		onReady := func() {
+			readyMu.Lock()
+			defer readyMu.Unlock()
+			if stopping {
+				return
+			}
 			// Publish callbacks before making an icon visible to the host.
 			systray.SetOnTapped(show)
 			systray.SetTitle("Flow")
@@ -46,7 +52,7 @@ func NewTray(ctx context.Context, logger *slog.Logger, action func(string), show
 			open := systray.AddMenuItem("Show Flow", "")
 			exit := systray.AddMenuItem("Quit Flow", "")
 			systray.SetIcon(trayIcon)
-			menuReady.Store(true)
+			menuReady = true
 			go func() {
 				defer close(menuDone)
 				t.runMenu(menuCtx, action, show, quit, track, play, next, previous, open, exit)
@@ -54,7 +60,11 @@ func NewTray(ctx context.Context, logger *slog.Logger, action func(string), show
 		}
 		runTray(ctx, logger, t, onReady, lost, func() {
 			stopMenu()
-			if menuReady.Load() {
+			readyMu.Lock()
+			stopping = true
+			ready := menuReady
+			readyMu.Unlock()
+			if ready {
 				<-menuDone
 			}
 		})
@@ -83,6 +93,7 @@ func (t *Tray) Close() {
 }
 
 func (t *Tray) runMenu(ctx context.Context, action func(string), show, quit func(), track, play, next, previous, open, exit *systray.MenuItem) {
+	lastTrack, lastPlay := "No track playing", "Play"
 	for {
 		select {
 		case <-ctx.Done():
@@ -91,15 +102,20 @@ func (t *Tray) runMenu(ctx context.Context, action func(string), show, quit func
 			t.mu.Lock()
 			state := t.state
 			t.mu.Unlock()
-			if state.Track == nil {
-				track.SetTitle("No track playing")
-			} else {
-				track.SetTitle(state.Track.Title)
+			trackTitle, playTitle := "No track playing", "Play"
+			if state.Track != nil {
+				trackTitle = state.Track.Title
 			}
 			if state.Status == core.StatusPlaying || state.Status == core.StatusBuffering {
-				play.SetTitle("Pause")
-			} else {
-				play.SetTitle("Play")
+				playTitle = "Pause"
+			}
+			if trackTitle != lastTrack {
+				track.SetTitle(trackTitle)
+				lastTrack = trackTitle
+			}
+			if playTitle != lastPlay {
+				play.SetTitle(playTitle)
+				lastPlay = playTitle
 			}
 		case <-play.ClickedCh:
 			action("toggle-play")

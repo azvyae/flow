@@ -10,7 +10,7 @@ import (
 	"github.com/azvyae/flow/internal/spotify"
 )
 
-// SpotifyService exposes Spotify settings, sign-in, and browsing to Wails.
+// SpotifyService exposes Spotify settings, sign-in, and browsing to the interface.
 type SpotifyService struct {
 	ctx  context.Context
 	s    *spotify.Service

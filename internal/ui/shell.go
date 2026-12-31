@@ -103,13 +103,14 @@ func (u *UI) drawSidebar(gtx C) {
 	}
 	pad := gtx.Dp(12)
 	field := rect(pad, top, size.X-2*pad, gtx.Dp(controlSize))
+	u.searchKeys(gtx)
 	old := u.search.Text()
 	u.field(gtx, field, &u.search, "Search", "magnifying-glass")
 	if u.focusSearch {
 		u.focusSearch = false
 		gtx.Execute(key.FocusCmd{Tag: &u.search})
 	}
-	if s := u.search.Text(); s != old || (s != "" && gtx.Focused(&u.search) && u.here().view != "search" && s != u.searched) {
+	if s := u.search.Text(); s != old || (s == "" && u.here().view == "search") || (s != "" && gtx.Focused(&u.search) && u.here().view != "search" && s != u.searched) {
 		u.searched = s
 		if s != "" && u.here().view != "search" {
 			u.goTo("search", "")
@@ -159,7 +160,8 @@ func (u *UI) drawSidebar(gtx C) {
 			u.act("new-playlist")
 		}
 		y += row + gtx.Dp(8)
-		title("Spotify")
+		u.spotifyMark(gtx, "side/spotify/brand", rect(gtx.Dp(6), y, gtx.Dp(104), gtx.Dp(46)), spotifyHome)
+		y += gtx.Dp(46)
 		if u.spotify.LoggedIn {
 			item("spotify/albums", "", "squares-four", "Saved Albums")
 			item("spotify/songs", "", "music-notes", "Liked Songs")
@@ -344,10 +346,18 @@ func (u *UI) drawToolbar(gtx C, side int) {
 		}
 		perfect := st.SignalPath.BitPerfect
 		w += gtx.Dp(20)
+		compact := st.Track != nil && st.Track.Source == core.SourceSpotify && right-x-w < gtx.Dp(132)
+		if compact {
+			w = btn
+		}
 		r := from(w)
 		if t := u.pressable(gtx, "tb/badge", r, join(", ", b.label, b.detail, "signal path"), true, func(gtx C, t touch) {
 			size := gtx.Constraints.Max
 			u.wash(gtx, t, size.Y/2, u.popped("signal"))
+			if compact {
+				u.icon(gtx, image.Rectangle{Max: size}, "wave-sine", 16, u.th.text)
+				return
+			}
 			strokeRound(gtx.Ops, u.th.separatorStrong, image.Rectangle{Max: size}.Inset(1), size.Y/2, float32(gtx.Metric.PxPerDp))
 			x := gtx.Dp(9)
 			icon := "wave-sine"
@@ -373,28 +383,38 @@ func (u *UI) drawToolbar(gtx C, side int) {
 		right -= gtx.Dp(8)
 	}
 
-	if tr := st.Track; tr == nil {
+	tr := st.Track
+	if tr != nil && tr.Source == core.SourceSpotify && right-x >= gtx.Dp(44) {
+		mark := gtx.Dp(44)
+		if right-x > gtx.Dp(268) {
+			mark = gtx.Dp(104)
+		}
+		lr := rect(right-mark, (barH-gtx.Dp(46))/2, mark, gtx.Dp(46))
+		right -= mark + gtx.Dp(4)
+		u.spotifyMark(gtx, "tb/spotify", lr, tr.ExternalURL)
+	}
+	if tr == nil {
 		u.label(gtx, rect(x, 0, right-x, barH), body, u.th.text3, "Not Playing")
-	} else if right-x > gtx.Dp(60) {
+	} else if right-x > gtx.Dp(52) {
 		sub := join(" — ", artists(tr.Artists), tr.Album.Title)
 		tw := max(u.textWidth(gtx, headline, tr.Title), u.textWidth(gtx, callout, sub)) + gtx.Dp(58)
-		if tr.Source == core.SourceSpotify {
-			// Spotify's mark and the link back stay visible next to its content.
-			lr := rect(right-btn, cy, btn, btn)
-			right -= btn + gtx.Dp(4)
-			u.spotifyMark(gtx, "tb/spotify", lr, tr.ExternalURL)
-		}
 		r := rect(x, (barH-gtx.Dp(42))/2, min(right-x, tw), gtx.Dp(42))
 		if u.pressable(gtx, "tb/now", r, "Now playing: "+tr.Title+" by "+artists(tr.Artists)+". Show album", tr.Album.ID != "", func(gtx C, t touch) {
 			size := gtx.Constraints.Max
 			u.wash(gtx, t, gtx.Dp(radiusM), false)
-			a := gtx.Dp(36)
-			u.cover(gtx, rect(gtx.Dp(3), (size.Y-a)/2, a, a), tr.ArtworkURL, tr.Source, "music-note")
-			x := a + gtx.Dp(11)
+			x := gtx.Dp(6)
+			if tr.Source != core.SourceSpotify || size.X > gtx.Dp(140) {
+				a := gtx.Dp(36)
+				u.cover(gtx, rect(gtx.Dp(3), (size.Y-a)/2, a, a), tr.ArtworkURL, tr.Source, "music-note")
+				x = a + gtx.Dp(11)
+			}
 			u.label(gtx, rect(x, gtx.Dp(3), size.X-x-gtx.Dp(6), size.Y/2-gtx.Dp(2)), headline, u.th.text, tr.Title)
 			u.label(gtx, rect(x, size.Y/2, size.X-x-gtx.Dp(6), size.Y/2-gtx.Dp(3)), callout, u.th.text2, sub)
 		}).clicked() {
 			u.goTo("album", tr.Album.ID)
+		}
+		if tr.Source == core.SourceSpotify {
+			u.tip(gtx, "tb/now", r, join(" · ", tr.Title, sub))
 		}
 	}
 	u.drawScrubber(gtx, rect(0, barH, size.X, gtx.Dp(scrubHeight)))

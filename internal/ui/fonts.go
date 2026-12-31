@@ -97,7 +97,8 @@ func instances(file string) []text.FontFace {
 			return nil
 		}
 		face := gofont.NewFace(f)
-		face.SetVariations([]gofont.Variation{{Tag: wght, Value: float32(w) + 400}})
+		// A little heavier than nominal: blending in linear light thins dark text.
+		face.SetVariations([]gofont.Variation{{Tag: wght, Value: float32(w) + 440}})
 		out = append(out, text.FontFace{Font: font.Font{Typeface: flowFace, Weight: w}, Face: instance{face}})
 	}
 	typeface = flowFace + ", sans-serif"

@@ -9,11 +9,14 @@ package desktop
 
 void flowMain(uintptr_t action);
 void flowConfigureWindow(uintptr_t view);
+void flowRestoreWindow(uintptr_t view);
 void flowOpenPicker(uintptr_t request, int folder);
 void flowCancelPicker(uintptr_t request);
 void flowInstallMenu(void);
 void flowUpdateMenu(int playing, int muted, int shuffle, int repeat);
 void flowMenuFullscreen(int full);
+void flowWatchPreferences(uintptr_t watcher);
+void flowStopPreferences(void);
 */
 import "C"
 
@@ -48,6 +51,11 @@ func flowGoMain(value C.uintptr_t) {
 // ConfigureWindow makes the native traffic lights overlay the Gio content.
 func ConfigureWindow(view uintptr) {
 	C.flowConfigureWindow(C.uintptr_t(view))
+}
+
+// RestoreWindow deminiaturizes the window without changing its zoom state.
+func RestoreWindow(view uintptr) {
+	C.flowRestoreWindow(C.uintptr_t(view))
 }
 
 // PickPath shows an AppKit picker while leaving Gio's event loop free.
@@ -131,6 +139,25 @@ func flowGoMenuAction(value *C.char) {
 	if action != nil {
 		action(name)
 	}
+}
+
+// WatchPreferences follows the AppKit appearance and accessibility options.
+func WatchPreferences(ctx context.Context, update func(dark, reducedMotion bool)) func() {
+	watcher := cgo.NewHandle(func(dark, reduced bool) {
+		if ctx.Err() == nil {
+			update(dark, reduced)
+		}
+	})
+	onMain(func() { C.flowWatchPreferences(C.uintptr_t(watcher)) })
+	return func() {
+		onMain(func() { C.flowStopPreferences() })
+		watcher.Delete()
+	}
+}
+
+//export flowGoPreferences
+func flowGoPreferences(watcher C.uintptr_t, dark, reduced C.int) {
+	cgo.Handle(watcher).Value().(func(bool, bool))(dark != 0, reduced != 0)
 }
 
 func nativeBool(value bool) C.int {

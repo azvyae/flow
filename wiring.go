@@ -3,33 +3,22 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/azvyae/flow/internal/app"
-	"github.com/azvyae/flow/internal/audio"
-	"github.com/azvyae/flow/internal/core"
-	"github.com/azvyae/flow/internal/library"
-	"github.com/azvyae/flow/internal/mediakeys"
-	"github.com/azvyae/flow/internal/spotify"
-	"github.com/wailsapp/wails/v3/pkg/events"
-	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/azvyae/flow/internal/app"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/desktop"
+	"github.com/azvyae/flow/internal/library"
+	"github.com/azvyae/flow/internal/mediakeys"
+	"github.com/azvyae/flow/internal/spotify"
+	"github.com/azvyae/flow/internal/ui"
 )
-
-// shell is what the application shell hands to the rest of Flow.
-type shell struct {
-	app    *application.App
-	window *application.WebviewWindow
-	// routes answers before the embedded interface. Register path prefixes
-	// here, for example routes.Handle("/artwork/", handler).
-	routes *http.ServeMux
-	logger *slog.Logger
-}
 
 type fileProber struct{}
 
@@ -37,7 +26,7 @@ func (fileProber) Probe(path string) (core.AudioFormat, time.Duration, error) {
 	return audio.Probe(path)
 }
 
-func wire(sh *shell) error {
+func wire(lifetime context.Context, sh *shell) error {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		return err
@@ -46,7 +35,10 @@ func wire(sh *shell) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(config, "flow")
+	dir, err := migrateConfig(config)
+	if err != nil {
+		return fmt.Errorf("migrate Swara configuration: %w", err)
+	}
 	path := filepath.Join(dir, "settings.json")
 	initial, err := app.LoadSettings(path)
 	if err != nil {
@@ -56,7 +48,8 @@ func wire(sh *shell) error {
 	if err != nil {
 		return fmt.Errorf("load Spotify configuration: %w", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+
+	ctx, cancel := context.WithCancel(lifetime)
 	lib, err := library.Open(ctx, library.Options{DataDir: dir, CacheDir: filepath.Join(cache, "flow"), Prober: fileProber{}, Watch: true, Logger: sh.logger})
 	if err != nil {
 		cancel()
@@ -75,76 +68,66 @@ func wire(sh *shell) error {
 		lib.Close()
 		return fmt.Errorf("create Spotify service: %w", err)
 	}
-	sh.routes.Handle("/artwork/", lib.ArtworkHandler())
-	var mu sync.Mutex
-	var session mediakeys.Session
+	type update struct {
+		name  string
+		value any
+	}
+	var pending []update
+	var wired bool
+	var emitMu sync.Mutex
 	emit := func(name string, value any) {
+		emitMu.Lock()
+		defer emitMu.Unlock()
 		if ctx.Err() != nil {
 			return
 		}
-		if state, ok := value.(core.PlaybackState); ok {
-			mu.Lock()
-			if session != nil {
-				session.Update(state)
-			}
-			mu.Unlock()
+		if !wired {
+			pending = append(pending, update{name, value})
+			return
 		}
-		sh.app.Event.Emit(name, value)
+		sh.emit(name, value)
 	}
 	pick := func(folder bool) func() (string, error) {
 		return func() (string, error) {
-			return sh.app.Dialog.OpenFile().AttachToWindow(sh.window).CanChooseFiles(!folder).CanChooseDirectories(folder).PromptForSingleSelection()
+			sh.mu.Lock()
+			parent := sh.parent
+			sh.mu.Unlock()
+			return desktop.PickPath(ctx, parent, folder)
 		}
 	}
 	settings := app.NewSettingsService(path, initial, local, remote, emit)
 	if account.ClientID != "" || account.SoloistPath != "" {
-		// The keychain may be locked and Soloist slow to answer: neither may
-		// hold the window back. The status reaches the interface as an event.
+		// A locked keychain or slow Soloist must not hold up the window.
 		go remote.Configure(ctx, account)
 	}
 	player := app.NewPlayerService(ctx, lib, local, remote.Player(), emit)
-	sh.app.RegisterService(application.NewService(player))
-	sh.app.RegisterService(application.NewService(app.NewLibraryService(ctx, lib, pick(true), emit)))
-	sh.app.RegisterService(application.NewService(app.NewSpotifyService(ctx, remote, pick(false), sh.app.Browser.OpenURL, settings.SaveSpotify, emit)))
-	sh.app.RegisterService(application.NewService(app.NewSettingsBindings(settings)))
-	sh.app.RegisterService(application.NewService(app.NewOutputService(ctx, settings, local, emit)))
-	// Windows supplies a usable HWND only after the native window exists.
-	var once sync.Once
-	sh.window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		once.Do(func() {
-			keys, err := mediakeys.New(mediakeys.Options{AppName: appName, DesktopEntry: appID, WindowHandle: uintptr(sh.window.NativeWindow()), Logger: sh.logger, ArtworkPath: func(url string) string {
-				key, ok := strings.CutPrefix(url, "/artwork/")
-				if !ok {
-					return ""
-				}
-				file, _ := lib.ArtworkFile(ctx, key, 512)
-				return file
-			}})
-			if err != nil {
-				sh.logger.Warn("media controls unavailable", "error", err)
-				return
+	sh.settings, sh.player = settings, player
+	sh.ui = ui.New(ui.Backend{
+		Player: player, Library: app.NewLibraryService(ctx, lib, pick(true), emit),
+		Spotify:  app.NewSpotifyService(ctx, remote, pick(false), openURL, settings.SaveSpotify, emit),
+		Settings: settings, Output: app.NewOutputService(ctx, settings, local, emit),
+		Info:    core.AppInfo{Name: appName, Version: version, Commit: commit, OS: runtime.GOOS, Arch: runtime.GOARCH},
+		OpenURL: openURL, Artwork: lib.ArtworkFile,
+	}, sh)
+	emitMu.Lock()
+	for _, event := range pending {
+		sh.emit(event.name, event.value)
+	}
+	pending = nil
+	wired = true
+	emitMu.Unlock()
+
+	sh.keys = func(hwnd uintptr) (mediakeys.Session, error) {
+		return mediakeys.New(mediakeys.Options{AppName: appName, DesktopEntry: appID, WindowHandle: hwnd, Logger: sh.logger, ArtworkPath: func(url string) string {
+			key, ok := strings.CutPrefix(url, "/artwork/")
+			if !ok {
+				return ""
 			}
-			mu.Lock()
-			if ctx.Err() != nil {
-				mu.Unlock()
-				keys.Close()
-				return
-			}
-			session = keys
-			mu.Unlock()
-			keys.Update(player.State())
-			go func() {
-				for cmd := range keys.Commands() {
-					if ctx.Err() != nil {
-						return
-					}
-					if err := sh.dispatch(player, cmd); err != nil {
-						sh.logger.Warn("media command failed", "command", cmd.Kind, "error", err)
-					}
-				}
-			}()
-		})
-	})
+			file, _ := lib.ArtworkFile(ctx, key, 512)
+			return file
+		}})
+	}
+
 	resumePath := filepath.Join(dir, "resume.json")
 	if initial.ResumeOnStart {
 		if r, err := readResume(resumePath); err != nil {
@@ -155,7 +138,7 @@ func wire(sh *shell) error {
 			}
 		}
 	}
-	sh.app.OnShutdown(func() {
+	sh.shutdown = sync.OnceFunc(func() {
 		var q core.Queue
 		var pos int64
 		if settings.Get().ResumeOnStart && player.State().Source == core.SourceLocal {
@@ -167,13 +150,7 @@ func wire(sh *shell) error {
 		}
 
 		cancel()
-		mu.Lock()
-		keys := session
-		session = nil
-		mu.Unlock()
-		if keys != nil {
-			keys.Close()
-		}
+		sh.stopMediaKeys()
 		for _, closeService := range []func() error{player.Stop, remote.Close, local.Close, lib.Close} {
 			if err := closeService(); err != nil {
 				sh.logger.Warn("shutdown", "error", err)
@@ -213,9 +190,9 @@ func (sh *shell) dispatch(p *app.PlayerService, c mediakeys.Command) error {
 	case mediakeys.CmdSetRepeat:
 		return p.SetRepeat(c.Repeat)
 	case mediakeys.CmdRaise:
-		raise(sh.window)
+		sh.show()
 	case mediakeys.CmdQuit:
-		sh.app.Quit()
+		sh.Quit()
 	}
 	return nil
 }

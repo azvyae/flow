@@ -1,71 +1,24 @@
 version: '3'
 
-includes:
-  common: ../Taskfile.yml
-
-# Windows: flow.exe, then bin/Flow-windows-setup.exe (NSIS, with the WebView2
-# bootstrapper). The program is pure Go here: CGO_ENABLED=0, so it also cross
-# builds from Linux and macOS. Making the installer needs makensis (NSIS 3).
-
 tasks:
   build:
-    summary: Builds the application for Windows
-    deps:
-      - task: common:build:frontend
-        vars:
-          BUILD_TAGS:
-            ref: .BUILD_TAGS
-          DEV:
-            ref: .DEV
-      - task: common:generate:icons
-      # info.json, the manifest and the installer header carry the version.
-      - task: common:update:build-assets
     cmds:
-      - task: generate:syso
-        vars:
-          ARCH: '{{.ARCH}}'
-      - go build {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"
-      - cmd: powershell Remove-item *.syso
-        platforms: [windows]
-      - cmd: rm -f *.syso
-        platforms: [linux, darwin]
-    vars:
-      BUILD_TAGS: '{{if ne .DEV "true"}}production{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}}'
-      # -H windowsgui: no console window behind the app.
-      BUILD_FLAGS: '{{if .BUILD_TAGS}}-tags {{.BUILD_TAGS}} {{end}}-buildvcs=false {{if eq .DEV "true"}}-gcflags=all="-l" -ldflags="{{.VERSION_FLAGS}}"{{else}}-trimpath -ldflags="-w -s -H windowsgui {{.VERSION_FLAGS}}"{{end}}'
-    env:
-      GOOS: windows
-      CGO_ENABLED: "0"
-      GOARCH: '{{.ARCH | default ARCH}}'
-
-  generate:syso:
-    summary: Generates the .syso that gives flow.exe its icon, manifest and version resource
-    dir: build
-    cmds:
-      - wails3 generate syso -arch {{.ARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_{{.ARCH}}.syso
-    vars:
-      ARCH: '{{.ARCH | default ARCH}}'
+      - bash build/windows/build.sh "{{.WORK_DIR}}/windows" "{{.ARCH | default ARCH}}" "{{.VERSION}}" "{{.LINK_FLAGS}}"
 
   run:
+    preconditions:
+      - sh: '[ "{{OS}}" = windows ]'
+        msg: Running Flow for Windows requires Windows.
     cmds:
-      - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'
+      - task: build
+      - '"{{.WORK_DIR}}/windows/flow.exe"'
 
   package:
-    summary: Creates bin/Flow-windows-setup.exe
-    deps:
-      - task: build
-    dir: build/windows/nsis
     preconditions:
       - sh: makensis -VERSION
-        msg: "makensis not found. Install NSIS 3 (winget install NSIS.NSIS, or apt install nsis)."
+        msg: Install NSIS 3 and put makensis on PATH.
     cmds:
-      # Bundled into the installer; it fetches the WebView2 runtime on machines without it.
-      - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
-      - makensis -DWAILS_INSTALL_SCOPE={{.INSTALL_SCOPE}} -DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.BINARY}}" project.nsi
-    vars:
-      ARCH: '{{.ARCH | default ARCH}}'
-      ARG_FLAG: '{{if eq .ARCH "arm64"}}ARM64{{else}}AMD64{{end}}'
-      BINARY: '{{.ROOT_DIR}}{{if eq OS "windows"}}\{{.BIN_DIR}}\{{else}}/{{.BIN_DIR}}/{{end}}{{.APP_NAME}}.exe'
-      # user: installs into the user's own Programs folder with no administrator
-      # prompt, which suits an installer that is not code signed. machine: Program Files.
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
+      - task: build
+        vars: {ARCH: amd64}
+      - mkdir -p "{{.BIN_DIR}}"
+      - makensis -NOCD -WX "-DFLOW_VERSION={{.VERSION}}" "-DFLOW_WORK_DIR={{.WORK_DIR}}/windows" "-DFLOW_OUTPUT={{.BIN_DIR}}/Flow-windows-setup.exe" build/windows/nsis/project.nsi

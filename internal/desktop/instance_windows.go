@@ -46,6 +46,10 @@ func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(),
 		if err != nil {
 			return false, nil, err
 		}
+		if err := os.MkdirAll(config, 0o700); err != nil {
+			windows.CloseHandle(handle)
+			return false, nil, err
+		}
 		listener, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
 			windows.CloseHandle(handle)

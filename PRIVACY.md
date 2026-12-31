@@ -6,7 +6,7 @@ Flow has no account system, analytics backend or advertising. You can use your l
 
 Flow indexes the folders you choose. Its SQLite database holds paths, tags, artwork references and playlists. Resized artwork is stored in the system cache. The application configuration directory holds the database, settings, window size, and, when Resume on Start is enabled, local queue IDs and the playback position. Disabling that option clears the saved queue on a normal exit. Flow does not upload your music library.
 
-Playback details may appear in the operating system's media controls, including on a lock screen. Diagnostic output can contain paths and device names. Check logs before sharing them.
+Playback details may appear in the tray menu and in the operating system's media controls, including on a lock screen. These controls can remain visible while Flow is in the tray. Diagnostic output can contain paths and device names. Check logs before sharing them.
 
 ## Optional Spotify connection
 

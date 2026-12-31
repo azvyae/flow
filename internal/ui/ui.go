@@ -54,9 +54,10 @@ type UI struct {
 	b    Backend
 	host Host
 
-	mu     sync.Mutex
-	win    *app.Window
-	posted []func()
+	mu            sync.Mutex
+	win           *app.Window
+	posted        []func()
+	pendingEvents map[string]*any
 
 	sh         *text.Shaper
 	th         *palette
@@ -78,6 +79,7 @@ type UI struct {
 	nav         []route
 	at          int
 	search      widget.Editor
+	editors     map[*widget.Editor]struct{} // drawn in this window
 	sidebar     bool
 	focusSearch bool
 	showQ       bool
@@ -105,6 +107,17 @@ type UI struct {
 	seeking    int64 // while the pointer drags the scrubber, else -1
 	volume     throttle
 
+	settingsTab    string
+	outputBusy     bool
+	folderBusy     bool
+	spotifySetup   spotifySetupState
+	spotifyPages   [3]spotifyCollectionState
+	spotifySession int
+
+	details   detailState
+	results   searchState
+	queueRows rowSelection
+
 	songs struct {
 		list pager[core.Track]
 		sort string
@@ -125,6 +138,7 @@ func New(b Backend, h Host) *UI {
 	u := &UI{
 		b: b, host: h, sidebar: true, focused: true,
 		nav:     []route{{view: "albums"}},
+		editors: map[*widget.Editor]struct{}{},
 		clicks:  map[string]*press{},
 		scrolls: map[string]*scroller{},
 		springs: map[string]*spring{},
@@ -182,13 +196,26 @@ func (u *UI) Attach(w *app.Window) {
 		u.post(func() {
 			u.art.clear()
 			u.sh = nil
+			u.clearSpotifyKey()
 			u.pop = nil
 			clear(u.clicks)
 			clear(u.springs)
 			clear(u.drags)
+			// A text field holds on to the fonts it was drawn with.
+			for e := range u.editors {
+				renew(e)
+			}
+			clear(u.editors)
 		})
 		u.drain() // no window goroutine is left to race with
 	}
+}
+
+// renew replaces a field by a fresh one with the same text and settings.
+func renew(e *widget.Editor) {
+	n := widget.Editor{SingleLine: e.SingleLine, Submit: e.Submit, Mask: e.Mask, ReadOnly: e.ReadOnly}
+	n.SetText(e.Text())
+	*e = n
 }
 
 // post runs f on the window goroutine before the next frame.
@@ -206,6 +233,7 @@ func (u *UI) drain() {
 	u.mu.Lock()
 	fs := u.posted
 	u.posted = nil
+	clear(u.pendingEvents)
 	u.mu.Unlock()
 	for _, f := range fs {
 		f()
@@ -245,40 +273,53 @@ func (u *UI) refreshLibrary() {
 // Emit is the services' event sink. Any goroutine. Without a window only the
 // newest value of each kind is kept.
 func (u *UI) Emit(name string, value any) {
-	u.post(func() {
-		switch v := value.(type) {
-		case core.PlaybackState:
-			if v.Error != "" && v.Error != u.state.Error {
-				u.notice = v.Error
-			}
-			u.state = v
-		case core.Queue:
-			u.queue = v
-		case core.ScanStatus:
-			u.scan = v
-		case core.LibraryStats:
-			u.stats = v
-			u.refreshLibrary()
-		case core.SpotifyStatus:
-			u.spotify = v
-		case []core.OutputDevice:
-			u.devices = v
-		case core.Settings:
-			u.settings = v
-			u.applyTheme()
-		}
-	})
 	u.mu.Lock()
-	idle := u.win == nil
-	u.mu.Unlock()
-	if idle {
-		u.mu.Lock()
-		if len(u.posted) > 64 {
+	w := u.win
+	if w == nil {
+		if pending := u.pendingEvents[name]; pending != nil {
+			*pending = value
 			u.mu.Unlock()
-			u.drain()
 			return
 		}
-		u.mu.Unlock()
+		if u.pendingEvents == nil {
+			u.pendingEvents = make(map[string]*any)
+		}
+		u.pendingEvents[name] = &value
+	}
+	u.posted = append(u.posted, func() { u.applyEvent(value) })
+	u.mu.Unlock()
+	if w != nil {
+		w.Invalidate()
+	}
+}
+
+func (u *UI) applyEvent(value any) {
+	switch v := value.(type) {
+	case core.PlaybackState:
+		if v.Error != "" && v.Error != u.state.Error {
+			u.notice = v.Error
+		}
+		u.state = v
+	case core.Queue:
+		u.queue = v
+	case core.ScanStatus:
+		u.scan = v
+	case core.LibraryStats:
+		u.stats = v
+		u.refreshLibrary()
+	case core.SpotifyStatus:
+		if v.LoggedIn != u.spotify.LoggedIn || v.ClientID != u.spotify.ClientID {
+			u.spotifySession++
+			for i := range u.spotifyPages {
+				u.spotifyPages[i] = spotifyCollectionState{}
+			}
+		}
+		u.spotify = v
+	case []core.OutputDevice:
+		u.devices = v
+	case core.Settings:
+		u.settings = v
+		u.applyTheme()
 	}
 }
 
@@ -318,7 +359,7 @@ func (u *UI) act(name string) {
 	st := u.state
 	switch name {
 	case "settings", "about":
-		u.openSettings(map[string]string{"settings": "general", "about": "about"}[name])
+		u.openSettings(map[string]string{"about": "about"}[name])
 	case "add-folder":
 		u.run(func() error { _, err := u.b.Library.AddFolder(); return err })
 	case "new-playlist":
@@ -430,6 +471,9 @@ func (u *UI) Frame(gtx C) {
 	u.frame++
 	u.size, u.org = gtx.Constraints.Max, image.Point{}
 	u.keys(gtx)
+	if u.here().view != "spotify/setup" {
+		u.clearSpotifyKey()
+	}
 
 	area := clip.Rect{Max: u.size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &u.pointer) // the pointer's place, for menus and tips
@@ -495,10 +539,11 @@ func load[T any](u *UI, r *resource[T], key string, f func() (T, error)) {
 		return
 	}
 	r.key, r.started = key, time.Now()
+	started := r.started
 	go func() {
 		v, err := f()
 		u.post(func() {
-			if r.key != key {
+			if r.key != key || r.started != started {
 				return
 			}
 			r.err, r.ready = err, true

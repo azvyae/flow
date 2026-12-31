@@ -1,22 +1,14 @@
 #!/bin/sh
 # Starts Flow from its AppImage.
 #
-# The AppImage carries the program only. GTK 4, WebKitGTK 6.0 and PipeWire are
-# taken from the system, as with the deb and rpm packages, so a system without
-# them gets an explanation here instead of a loader error nobody sees.
-
 here=$(dirname "$(readlink -f "$0")")
 program="$here/usr/bin/flow"
 
 missing=$(ldd "$program" 2>/dev/null | awk '/not found/ { print $1 }' | sort -u | tr '\n' ' ')
 if [ -n "$missing" ]; then
-    message="Flow cannot start: these system libraries are missing: $missing
+    message="Flow cannot start: these system libraries are missing: ${missing}
 
-Install GTK 4, WebKitGTK 6.0 and PipeWire, then start Flow again:
-
-  Debian, Ubuntu:  sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 libpipewire-0.3-0t64
-  Fedora:          sudo dnf install gtk4 webkitgtk6.0 pipewire-libs
-  Arch:            sudo pacman -S gtk4 webkitgtk-6.0 libpipewire"
+Install the packages that provide these libraries for your distribution, then start Flow again."
     printf '%s\n' "$message" >&2
     # Started from a file manager there is no terminal to read that in.
     if [ ! -t 2 ]; then

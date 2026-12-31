@@ -1,6 +1,6 @@
 # Flow: specification
 
-Flow is an open source (MIT) desktop music player for **local files** and **Spotify**, built to keep audio lossless from the source to the device. Go 1.27, Wails 3.2 (system webview), Svelte 5. Released for Linux, macOS and Windows.
+Flow is an open source (MIT) desktop music player for **local files** and **Spotify**, built to keep audio lossless from the source to the device. Go 1.27, drawn with Gio 0.10 (no webview). Released for Linux, macOS and Windows.
 
 ## 1. What it is for
 
@@ -39,7 +39,7 @@ Flow follows Spotify's Developer Terms, Developer Policy and Design Guidelines. 
 
 ```mermaid
 flowchart LR
-  UI["Svelte UI in the system webview"] <-- "Wails calls and events" --> APP["internal/app (services, player coordinator, settings)"]
+  UI["internal/ui (Gio interface)"] <-- "calls and events" --> APP["internal/app (services, player coordinator, settings)"]
   APP --> LIB["internal/library (SQLite index, tags, artwork)"]
   APP --> AUD["internal/audio (decoders, gapless engine, OS outputs)"]
   APP --> SPO["internal/spotify (Web API, OAuth, Soloist manager)"]
@@ -51,8 +51,8 @@ flowchart LR
   SPO -- "HTTPS" --> API["Spotify Web API"]
 ```
 
-- `internal/core` holds the shared types (`types.go`). Their JSON names are the contract with the frontend. Change them only through the orchestrator.
-- Every package under `internal/` except `app` depends only on `core` and third-party modules, never on each other and never on Wails. `internal/app` is the only place that knows Wails and wires the rest.
+- `internal/core` holds the shared types (`types.go`). Their JSON names are the settings and session file formats. Change them only through the orchestrator.
+- Every package under `internal/` except `app` depends only on `core` and third-party modules, never on each other. `internal/ui` draws the interface over `internal/app`; `internal/desktop` has the tray, dialogs and single instance; the root package owns the window and wires everything.
 - One player coordinator in `internal/app` owns "what is playing": it talks to the local engine or to Soloist, never both at once, and publishes one `core.PlaybackState`.
 - No polling loops while idle. Position is sent as (`positionMs`, `positionAt`) on change and the UI extrapolates.
 
@@ -65,13 +65,13 @@ flowchart LR
 | Library | `internal/library/**` | index, scan, tags, artwork, playlists |
 | Spotify | `internal/spotify/**`, `docs/spotify.md` | Web API, OAuth, Soloist, compliance notes |
 | System | `internal/bluetooth/**`, `internal/mediakeys/**` | codec info and LDAC, media keys |
-| Frontend | `frontend/**` (not `frontend/bindings`), `docs/design.md` | design system, every screen, mock backend |
-| Integration | `internal/app/**`, `frontend/src/lib/api/wails.ts` | second wave |
+| Interface | `internal/ui/**` | theme, controls, every screen; docs/GIO.md |
+| Services | `internal/app/**` | player coordinator, settings |
 | Orchestrator | `internal/core/**`, `docs/SPEC.md`, `AGENTS.md`, `scripts/**`, `go.mod`, `go.sum` | ask before changing |
 
-## 6. Services the frontend calls
+## 6. Services the interface calls
 
-Bound by `internal/app` (second wave). The frontend codes against the same shapes through `frontend/src/lib/api/` with a mock implementation. Types are those in `internal/core/types.go`.
+Methods of the types in `internal/app`. Types are those in `internal/core/types.go`.
 
 **PlayerService**: `State() PlaybackState`, `Queue() Queue`, `Play(PlayRequest)`, `Pause()`, `Resume()`, `TogglePlay()`, `Next()`, `Previous()`, `Seek(positionMs)`, `SetVolume(0..1)`, `SetMuted(bool)`, `SetShuffle(bool)`, `SetRepeat(RepeatMode)`, `EnqueueNext(trackIDs)`, `EnqueueLast(trackIDs)`, `RemoveFromQueue(uid)`, `MoveInQueue(uid, toIndex)`, `ClearQueue()`. Events `player:state`, `player:queue`.
 
@@ -93,7 +93,7 @@ Local artwork is served by the app's asset handler at `/artwork/<key>?s=<pixels>
 - Window: sidebar (source list) + content + a playback bar. The native title bar is hidden; the app draws a unified toolbar with drag regions.
   - macOS: inset traffic lights (leave room at the top left), translucent sidebar over the native window material.
   - Windows and Linux: the app draws its own window buttons at the top right and calls `AppService.Window*`.
-- System font only (`system-ui`), so each OS gets its own: no bundled fonts. Icons from one open-licence set (SF Symbols may not be shipped).
+- System font only, so each OS gets its own: no bundled fonts. Icons from one open-licence set (SF Symbols may not be shipped).
 - Light and dark, following the system, with an override in Settings. Honour reduced motion, increased contrast and keyboard-only use. Every control has an accessible name.
 - Motion follows the `smooth-animation` skill (interruptible springs that keep their velocity).
 

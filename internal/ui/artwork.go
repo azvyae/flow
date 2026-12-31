@@ -168,7 +168,7 @@ func (u *UI) cover(gtx C, r image.Rectangle, url string, source core.Source, pla
 		return
 	}
 	k := 1.0
-	if d := time.Since(e.born).Seconds(); d < 0.18 && !u.reduced {
+	if d := time.Since(e.born).Seconds(); d < 0.18 && !u.reduced && source != core.SourceSpotify {
 		k = d / 0.18
 		fillRound(gtx.Ops, u.th.fill2, r, rad)
 		gtx.Execute(op.InvalidateCmd{})

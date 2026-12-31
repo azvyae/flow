@@ -27,7 +27,7 @@ Download the file for your system from the [latest release](https://github.com/a
 
 ### Linux
 
-Flow uses the GTK 4, WebKitGTK 6.0 and PipeWire that your distribution provides: Ubuntu 24.04 or later, Debian 13 or later, Fedora 40 or later.
+Flow supports Wayland and X11. It uses the system graphics libraries and PipeWire. The packages target Ubuntu 24.04 or later, Debian 13 or later, and Fedora 40 or later.
 
 | File | For | Install |
 |---|---|---|
@@ -35,7 +35,7 @@ Flow uses the GTK 4, WebKitGTK 6.0 and PipeWire that your distribution provides:
 | `Flow-linux-x86_64.rpm` | Fedora | `sudo dnf install ./Flow-linux-x86_64.rpm` |
 | `Flow-linux-x86_64.AppImage` | other distributions | `chmod +x Flow-linux-x86_64.AppImage`, then run it |
 
-The AppImage contains Flow only. It does not bundle WebKitGTK, GTK or PipeWire, so those must be installed; if one is missing, Flow says which. On Ubuntu 24.04 use the `.deb`: it installs the AppArmor profile that WebKitGTK's sandbox needs there, which an AppImage cannot do.
+The AppImage uses the same system libraries as the deb and rpm. Run it from a terminal if it reports a missing library. If FUSE is unavailable, run it with `--appimage-extract-and-run`.
 
 ### macOS
 
@@ -49,9 +49,15 @@ xattr -dr com.apple.quarantine /Applications/Flow.app
 
 ### Windows
 
-`Flow-windows-setup.exe` runs on Windows 10 and 11 (64-bit). It installs for your user account without administrator rights, and installs Microsoft's WebView2 runtime if it is missing.
+`Flow-windows-setup.exe` runs on Windows 10 and 11 (64-bit). It installs for your user account without administrator rights.
 
 The installer is not code signed, so SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+## Closing the window
+
+By default, closing the window sends Flow to the tray and music keeps playing. Use **Show Flow** to reopen the window or **Quit Flow** to exit. To quit when you close the window, turn off **Keep playing in the tray when the window closes** in **Settings > General**. Flow also quits on close when the system has no tray.
+
+GNOME needs the AppIndicator extension to show the tray icon. Ubuntu ships it with its GNOME desktop.
 
 ## Connecting Spotify
 
@@ -74,37 +80,35 @@ Step by step: [docs/spotify.md](docs/spotify.md).
 
 ## Build from source
 
-You need [Go](https://go.dev/dl/) 1.27, [bun](https://bun.sh) and the Wails 3 command line tool, in the version this project uses:
+You need [Go](https://go.dev/dl/) 1.27 and [Go Task](https://taskfile.dev/). Install the same Task version used in CI and put your Go bin directory on `PATH`.
 
 ```sh
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+go install github.com/go-task/task/v3/cmd/task@v3.55.0
 ```
 
-On Linux you also need a C compiler and the development packages. On Ubuntu and Debian:
+On Ubuntu 24.04, install the C compiler and development headers for [Gio](https://gioui.org/doc/install/linux) and PipeWire.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev
+sudo apt install gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libegl-dev libgles2-mesa-dev \
+  libvulkan-dev libxcursor-dev libxfixes-dev libpipewire-0.3-dev
 ```
 
-On macOS you need the Xcode command line tools. Windows needs nothing more to build; making the installer needs [NSIS](https://nsis.sourceforge.io).
+Linux packaging also requires `squashfs-tools`, `binutils`, and `curl`. On macOS, install the Xcode command line tools. On Windows, use a shell with Bash (such as Git Bash). The Windows build uses pure Go, and the installer requires [NSIS 3](https://nsis.sourceforge.io/) on `PATH`.
 
 | Command | Result |
 |---|---|
-| `wails3 dev` | runs Flow and reloads it when the code changes |
-| `wails3 build` | the program, in `bin/` |
-| `wails3 task package` | the release files for the system you are on, in `bin/` (on Linux also needs `squashfs-tools`) |
+| `task build` | the app for the current system, under `.task/build/` |
+| `task run` | builds and opens Flow |
+| `task package` | the current system's release files in `bin/` |
 | `go test ./...` | runs the tests |
+| `task icons` | renders `build/appicon.svg` to a 1024 px PNG and regenerates the Linux, macOS and Windows icons (requires FFmpeg with librsvg) |
+| `task notices` | updates `THIRD_PARTY_NOTICES.txt` from `go.mod` |
 
-The version is written once, in `build/config.yml`. A tag `v<version>` on GitHub builds and publishes a release.
-
-The app icon is `build/appicon.png` (1024 x 1024). After replacing it, this regenerates the Windows, macOS and Linux icons from it:
-
-```sh
-wails3 task icons
-```
+The version is in `build/config.yml`. A matching tag `v<version>` on GitHub builds and publishes a release.
 
 How Flow is put together, and what it deliberately leaves out, is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Licence
 
-[MIT](LICENSE). Copyright © 2026 Azvya Erstevan.
+[MIT](LICENSE). Copyright © 2026 Azvya Erstevan. Dependencies are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

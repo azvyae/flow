@@ -39,7 +39,9 @@ jobs:
       - id: version
         # Fails unless the tag is exactly "v" + the version, so v0.1.0-rc1 or a
         # tag pushed before the version was changed never becomes a release.
-        run: echo "version=$(go run ./build/tools/version -tag "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(go run ./build/tools/version -tag "$GITHUB_REF_NAME")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.name }}
@@ -75,38 +77,20 @@ jobs:
           go-version: "1.27"
           cache-dependency-path: go.sum
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.x"
-
-      - name: Install system packages
-        if: runner.os == 'Linux'
-        # The first line is what Flow links against; the second is for
-        # packaging (mksquashfs for the AppImage, desktop-file-validate).
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config \
-            squashfs-tools desktop-file-utils
-
-      - name: Make sure NSIS is installed
-        if: runner.os == 'Windows'
-        run: |
-          if ! command -v makensis >/dev/null 2>&1; then
-            choco install nsis --no-progress -y
-            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-          fi
-
-      - name: Install the Wails CLI
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
-
-      - name: Install the interface's packages
-        working-directory: frontend
-        run: bun install --frozen-lockfile
+      - uses: ./.github/actions/build-tools
 
       - name: Build and package
-        # linux: deb, rpm, AppImage. windows: NSIS installer. darwin: universal dmg.
-        run: wails3 task package
+        run: task package
+
+      - uses: ./.github/actions/smoke
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-${{ runner.os }}
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: List what was built
         run: ls -l bin

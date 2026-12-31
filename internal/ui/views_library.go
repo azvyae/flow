@@ -22,7 +22,8 @@ type pager[T any] struct {
 	key     string
 	total   int
 	pages   map[int][]T
-	loading map[int]bool
+	loading map[int]*int
+	failed  map[int]error
 	err     error
 	ready   bool
 }
@@ -43,20 +44,24 @@ func (p *pager[T]) at(u *UI, i int, fetch func(offset, limit int) ([]T, int, err
 }
 
 func (p *pager[T]) want(u *UI, n int, fetch func(offset, limit int) ([]T, int, error)) {
-	if p.loading[n] || p.pages[n] != nil {
+	if p.loading[n] != nil || p.pages[n] != nil || p.failed[n] != nil {
 		return
 	}
-	p.loading[n] = true
-	key := p.key
+	request := new(int)
+	p.loading[n] = request
 	go func() {
 		items, total, err := fetch(n*pageSize, pageSize)
 		u.post(func() {
-			if p.key != key {
+			if p.loading[n] != request {
 				return
 			}
 			delete(p.loading, n)
 			p.err, p.ready = err, true
-			if err == nil {
+			if err != nil {
+				if p.failed != nil {
+					p.failed[n] = err
+				}
+			} else {
 				if items == nil {
 					items = []T{}
 				}
@@ -71,7 +76,8 @@ func (p *pager[T]) want(u *UI, n int, fetch func(offset, limit int) ([]T, int, e
 func (p *pager[T]) reset(key string) {
 	if p.key != key {
 		p.key, p.err = key, nil
-		p.pages, p.loading = map[int][]T{}, map[int]bool{}
+		clear(p.failed)
+		p.pages, p.loading = map[int][]T{}, map[int]*int{}
 	}
 }
 

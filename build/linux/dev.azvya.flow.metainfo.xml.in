@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- @VERSION@ and @DATE@ are filled in when the packages are built (build/linux/Taskfile.yml, task "stage"). -->
+<!-- @VERSION@ and @DATE@ are filled in when the packages are built (build/linux/scripts/package.sh). -->
 <component type="desktop-application">
   <id>dev.azvya.flow</id>
   <name>Flow</name>

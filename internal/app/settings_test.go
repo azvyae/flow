@@ -3,7 +3,6 @@ package app
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/azvyae/flow/internal/core"
@@ -27,14 +26,10 @@ func TestSettingsDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := core.Settings{Appearance: "dark", OutputDeviceID: "usb-dac", Exclusive: true, Normalization: true}
-	bindings := NewSettingsBindings(s)
-	if _, present := reflect.TypeOf(bindings).MethodByName("SaveSpotify"); present {
-		t.Error("Wails settings exposes SaveSpotify")
-	}
-	if got, err := bindings.Update(next); err != nil || got != next {
+	if got, err := s.Update(next); err != nil || got != next {
 		t.Fatalf("update = %+v, %v", got, err)
 	}
-	if got := bindings.Get(); got != next {
+	if got := s.Get(); got != next {
 		t.Errorf("get = %+v, want %+v", got, next)
 	}
 	if got, err := LoadSettings(path); err != nil || got != next {

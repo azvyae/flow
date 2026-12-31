@@ -429,6 +429,7 @@ func (u *UI) slider(gtx C, id string, r image.Rectangle, value float64, thumbAlw
 			o := rect(min(max(x-d/2, 0), r.Dx()-d), (r.Dy()-d)/2, d, d)
 			fillRound(gtx.Ops, fade(u.th.shadow, 1.2), o.Inset(-1).Add(image.Pt(0, 1)), d)
 			fillRound(gtx.Ops, u.th.thumb, o, d)
+			strokeRound(gtx.Ops, u.th.separatorStrong, o, d, float32(gtx.Metric.PxPerDp))
 		}
 	})
 	return value, active, done && was
@@ -520,6 +521,7 @@ func (u *UI) scroll(gtx C, id string, r image.Rectangle, height int, draw func(g
 // field is a one-line text field with an optional leading icon.
 func (u *UI) field(gtx C, r image.Rectangle, e *widget.Editor, hint, icon string) {
 	e.SingleLine = true
+	u.editors[e] = struct{}{}
 	u.box(gtx, r, func(gtx C) {
 		all := image.Rectangle{Max: r.Size()}
 		rad := gtx.Dp(radiusS + 1)

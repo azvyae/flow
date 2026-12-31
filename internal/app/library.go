@@ -11,7 +11,7 @@ import (
 	"github.com/azvyae/flow/internal/library"
 )
 
-// LibraryService exposes the local index and its scan events to Wails.
+// LibraryService exposes the local index and its scan events to the interface.
 type LibraryService struct {
 	ctx  context.Context
 	lib  *library.Library

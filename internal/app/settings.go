@@ -86,6 +86,13 @@ func (s *SettingsService) Get() core.Settings {
 
 // Update validates, applies and persists the requested settings.
 func (s *SettingsService) Update(next core.Settings) (core.Settings, error) {
+	current, err := s.update(next)
+	return current, plain(err)
+}
+
+
+// update validates, applies and persists the requested settings.
+func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	return s.update(next)
@@ -206,23 +213,4 @@ func writeSettingsFile(path string, file settingsFile) error {
 		return fmt.Errorf("replace settings: %w", err)
 	}
 	return nil
-}
-
-// SettingsBindings exposes the settings calls available to the frontend.
-type SettingsBindings struct {
-	settings *SettingsService
-}
-
-// NewSettingsBindings wraps settings for Wails registration.
-func NewSettingsBindings(settings *SettingsService) *SettingsBindings {
-	return &SettingsBindings{settings: settings}
-}
-
-// Get returns the currently committed settings.
-func (b *SettingsBindings) Get() core.Settings { return b.settings.Get() }
-
-// Update validates, applies and persists the requested settings.
-func (b *SettingsBindings) Update(next core.Settings) (core.Settings, error) {
-	current, err := b.settings.Update(next)
-	return current, plain(err)
 }

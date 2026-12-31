@@ -1,37 +1,30 @@
 #!/bin/sh
-# Fails if the program needs a shared library that the deb and rpm packages do
-# not depend on (build/linux/nfpm.yaml). It reads the libraries the program
-# itself names; what those pull in is their packages' business.
-#
-#   check-libraries.sh bin/flow
+# Check direct ELF dependencies against the providers in build/linux/nfpm.yaml.
 set -eu
 
 binary=${1:?usage: check-libraries.sh <program>}
-
-# Every library named here is provided by a dependency in nfpm.yaml, for deb
-# and for rpm. Keep the two files in step.
-covered="
-libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 libresolv.so.2 librt.so.1
-libgtk-4.so.1
-libwebkitgtk-6.0.so.4
-libjavascriptcoregtk-6.0.so.1
-libsoup-3.0.so.0
-libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0
-libX11.so.6
-libpipewire-0.3.so.0
-"
+dynamic=$(readelf -d "$binary")
+libraries=$(printf '%s\n' "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+if [ -z "$libraries" ]; then
+    echo "check-libraries: $binary has no dynamic dependencies" >&2
+    exit 1
+fi
 
 missing=""
-for library in $(readelf -d "$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-    case " $(echo $covered) " in
-    *" $library "*) ;;
-    *) missing="$missing $library" ;;
+for library in $libraries; do
+    case "$library" in
+        libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|libresolv.so.2|librt.so.1) ;;
+        libEGL.so.1|libGLESv2.so.2|libpipewire-0.3.so.0) ;;
+        libwayland-client.so.0|libwayland-cursor.so.0|libwayland-egl.so.1) ;;
+        libX11.so.6|libX11-xcb.so.1|libXcursor.so.1|libXfixes.so.3) ;;
+        libxkbcommon.so.0|libxkbcommon-x11.so.0) ;;
+        *) missing="$missing $library" ;;
     esac
 done
 
 if [ -n "$missing" ]; then
-    echo "check-libraries: $binary needs libraries that no package dependency provides:$missing" >&2
-    echo "Add them to 'depends' (deb and rpm) in build/linux/nfpm.yaml and to 'covered' in this script." >&2
+    echo "check-libraries: $binary needs libraries without a package dependency:$missing" >&2
+    echo "Add the deb and rpm providers to build/linux/nfpm.yaml and update this check." >&2
     exit 1
 fi
-echo "check-libraries: every library $binary needs is a package dependency"
+echo "check-libraries: every library $binary links is covered"

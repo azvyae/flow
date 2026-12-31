@@ -58,7 +58,8 @@ func (u *UI) drawPopover(gtx C) {
 	}
 	all.Pop()
 
-	w, m := gtx.Dp(p.width), gtx.Dp(8)
+	m := gtx.Dp(8)
+	w := min(gtx.Dp(p.width), u.size.X-2*m)
 	x := p.anchor.Min.X
 	if p.anchor.Dx() > 0 { // centred under a control; menus open at the pointer
 		x = p.anchor.Min.X + (p.anchor.Dx()-w)/2
@@ -69,8 +70,21 @@ func (u *UI) drawPopover(gtx C) {
 		y = p.anchor.Max.Y
 	}
 	maxH := u.size.Y - 2*m
+	pointed := p.id == "output" || p.id == "signal"
+	above := false
+	if pointed {
+		belowSpace := u.size.Y - y - m
+		aboveSpace := p.anchor.Min.Y - gtx.Dp(6) - m
+		above = p.height > belowSpace && aboveSpace > belowSpace
+		maxH = max(1, belowSpace)
+		if above {
+			maxH = aboveSpace
+		}
+	}
 	h := min(p.height, maxH)
-	if y+h > u.size.Y-m {
+	if above {
+		y = p.anchor.Min.Y - gtx.Dp(6) - h
+	} else if !pointed && y+h > u.size.Y-m {
 		y = max(m, u.size.Y-m-h)
 	}
 	k := 0.0
@@ -90,13 +104,39 @@ func (u *UI) drawPopover(gtx C) {
 	shadow(gtx, u.th.shadow, r, rad, gtx.Dp(18))
 	fillRound(gtx.Ops, u.th.raised, r, rad)
 	strokeRound(gtx.Ops, u.th.edge, r, rad, float32(gtx.Metric.PxPerDp))
+	if pointed && h > 0 {
+		cx := min(r.Max.X-rad, max(r.Min.X+rad, origin.X))
+		base, rise := r.Min.Y, -gtx.Dp(6)
+		if above {
+			base, rise = r.Max.Y, -rise
+		}
+		half := gtx.Dp(6)
+		var path clip.Path
+		path.Begin(gtx.Ops)
+		path.MoveTo(pt(image.Pt(cx-half, base)))
+		path.LineTo(pt(image.Pt(cx, base+rise)))
+		path.LineTo(pt(image.Pt(cx+half, base)))
+		paint.FillShape(gtx.Ops, u.th.edge, clip.Stroke{Path: path.End(), Width: float32(gtx.Metric.PxPerDp)}.Op())
+		var tip clip.Path
+		tip.Begin(gtx.Ops)
+		tip.MoveTo(pt(image.Pt(cx-half+1, base-rise/3)))
+		tip.LineTo(pt(image.Pt(cx, base+rise)))
+		tip.LineTo(pt(image.Pt(cx+half-1, base-rise/3)))
+		tip.Close()
+		paint.FillShape(gtx.Ops, u.th.raised, clip.Outline{Path: tip.End()}.Op())
+	}
 	u.box(gtx, r.Union(rect(x, y, w, 1)), func(gtx C) {
 		defer clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Max}, rad).Push(gtx.Ops).Pop()
 		event.Op(gtx.Ops, &p.height) // swallow presses between controls
 		u.swallow(gtx, &p.height)
 		if p.height > maxH {
 			u.scroll(gtx, "popover/"+p.id, image.Rectangle{Max: gtx.Constraints.Max}, p.height, func(gtx C, off int) {
-				u.box(gtx, rect(0, -off, w, p.height), func(gtx C) { p.height = p.draw(gtx, w) })
+				u.box(gtx, rect(0, -off, w, p.height), func(gtx C) {
+					if n := p.draw(gtx, w); n != p.height {
+						p.height = n
+						gtx.Execute(op.InvalidateCmd{})
+					}
+				})
 			})
 			return
 		}

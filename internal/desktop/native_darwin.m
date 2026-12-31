@@ -1,10 +1,12 @@
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 #include <stdint.h>
+#include <stdio.h>
 
 extern void flowGoMain(uintptr_t action);
 extern void flowGoPicker(uintptr_t request, char *path);
 extern void flowGoMenuAction(char *value);
+extern void flowGoPreferences(uintptr_t watcher, int dark, int reduced);
 
 void flowMain(uintptr_t action) {
     dispatch_async(dispatch_get_main_queue(), ^{ flowGoMain(action); });
@@ -15,6 +17,14 @@ void flowConfigureWindow(uintptr_t view) {
     window.titleVisibility = NSWindowTitleHidden;
     window.titlebarAppearsTransparent = YES;
     window.styleMask |= NSWindowStyleMaskFullSizeContentView;
+    [window standardWindowButton:NSWindowCloseButton].hidden = NO;
+    [window standardWindowButton:NSWindowMiniaturizeButton].hidden = NO;
+    [window standardWindowButton:NSWindowZoomButton].hidden = NO;
+}
+
+void flowRestoreWindow(uintptr_t view) {
+    NSWindow *window = ((__bridge NSView *)(void *)view).window;
+    if (window.miniaturized) [window deminiaturize:nil];
 }
 
 static NSMutableDictionary<NSNumber *, NSOpenPanel *> *panels;
@@ -75,7 +85,7 @@ static BOOL sidebarShown = YES, queueShown = NO;
 static FlowMenuTarget *menuTarget;
 
 static NSMenu *submenu(NSMenu *bar, NSString *title) {
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:NULL keyEquivalent:@""];
     NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
     item.submenu = menu;
     [bar addItem:item];
@@ -204,4 +214,40 @@ void flowUpdateMenu(int playing, int muted, int shuffle, int repeat) {
 
 void flowMenuFullscreen(int full) {
     fullItem.title = full ? @"Exit Full Screen" : @"Enter Full Screen";
+}
+
+static uintptr_t preferencesWatcher;
+static id themeObserver, motionObserver;
+
+static void readPreferences(void) {
+    if (!preferencesWatcher) return;
+    NSAppearance *appearance = NSApp.effectiveAppearance;
+    NSString *match = [appearance bestMatchFromAppearancesWithNames:
+                       @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    flowGoPreferences(preferencesWatcher,
+                      [match isEqualToString:NSAppearanceNameDarkAqua],
+                      NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion);
+}
+
+void flowWatchPreferences(uintptr_t watcher) {
+    preferencesWatcher = watcher;
+    themeObserver = [[NSDistributedNotificationCenter defaultCenter]
+                     addObserverForName:@"AppleInterfaceThemeChangedNotification"
+                     object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{ readPreferences(); });
+    }];
+    motionObserver = [NSWorkspace.sharedWorkspace.notificationCenter
+                      addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+                      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        readPreferences();
+    }];
+    readPreferences();
+}
+
+void flowStopPreferences(void) {
+    preferencesWatcher = 0;
+    [[NSDistributedNotificationCenter defaultCenter] removeObserver:themeObserver];
+    [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:motionObserver];
+    themeObserver = nil;
+    motionObserver = nil;
 }

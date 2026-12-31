@@ -1,5 +1,5 @@
 // Package core holds the types shared by every Flow package and by the
-// frontend (Wails generates TypeScript from them; JSON names are the contract).
+// frontend (the JSON names are also the settings and session file formats).
 package core
 
 // Source says where a track comes from. Sources are never mixed in one queue.

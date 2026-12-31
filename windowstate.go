@@ -8,23 +8,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync"
-	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
+	gio "gioui.org/app"
+	"gioui.org/unit"
 )
-
-// Wails 3.2 does not remember window geometry, so the shell does: the size,
-// the position where the system lets a program choose one, and whether the
-// window was maximised.
 
 // maxWindowSide rejects sizes no screen has, such as a corrupted file's.
 const maxWindowSide = 16384
-
-// captureDelay lets a resize or move settle before the geometry is read, so
-// that a drag costs one read and one small write, not hundreds.
-const captureDelay = 400 * time.Millisecond
 
 // windowGeometry is what is stored between runs, in window.json.
 type windowGeometry struct {
@@ -43,8 +33,7 @@ type windowState struct {
 	path   string
 	logger *slog.Logger
 
-	mu      sync.Mutex
-	pending *time.Timer
+	saved windowGeometry
 }
 
 // windowStatePath is <user config dir>/flow/window.json.
@@ -66,6 +55,7 @@ func loadWindowState(logger *slog.Logger) *windowState {
 	}
 	state.path = path
 	state.windowGeometry = readGeometry(path, logger)
+	state.saved = state.windowGeometry
 	return state
 }
 
@@ -89,7 +79,7 @@ func readGeometry(path string, logger *slog.Logger) windowGeometry {
 		logger.Warn("parse window geometry", "path", path, "error", err)
 		return defaultGeometry()
 	}
-	return sanitiseGeometry(geometry, positionRestorable())
+	return sanitiseGeometry(geometry, false)
 }
 
 // sanitiseGeometry makes stored values safe to open a window with.
@@ -108,110 +98,30 @@ func sanitiseGeometry(geometry windowGeometry, positionRestorable bool) windowGe
 	return geometry
 }
 
-// track follows the window and stores its geometry when it changes.
-func (s *windowState) track(window *application.WebviewWindow) {
-	if s.path == "" {
+// capture remembers the windowed size independently of the current mode.
+func (s *windowState) capture(mode gio.WindowMode, width, height int, metric unit.Metric) {
+	if mode != gio.Windowed && mode != gio.Maximized {
 		return
 	}
-	later := func(*application.WindowEvent) { s.captureSoon(window) }
-	for _, event := range []events.WindowEventType{
-		events.Common.WindowDidResize,
-		events.Common.WindowDidMove,
-		events.Common.WindowMaximise,
-		events.Common.WindowUnMaximise,
-	} {
-		window.OnWindowEvent(event, later)
+	s.Maximised = mode == gio.Maximized
+	if s.Maximised {
+		return
 	}
-
-	// A hook runs before the window is destroyed, while it can still be asked.
-	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
-		s.capture(window)
-	})
-
-	// A position stored for a screen that has since been unplugged would open
-	// the window where nobody can reach it.
-	var once sync.Once
-	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		once.Do(func() { s.bringOnScreen(window) })
-	})
+	width, height = int(metric.PxToDp(width)+0.5), int(metric.PxToDp(height)+0.5)
+	if width >= minWidth && height >= minHeight {
+		s.Width, s.Height = width, height
+	}
 }
 
-func (s *windowState) captureSoon(window *application.WebviewWindow) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pending != nil {
-		s.pending.Reset(captureDelay)
+func (s *windowState) save() {
+	if s.path == "" || s.windowGeometry == s.saved {
 		return
 	}
-	s.pending = time.AfterFunc(captureDelay, func() {
-		s.mu.Lock()
-		s.pending = nil
-		s.mu.Unlock()
-		s.capture(window)
-	})
-}
-
-// capture reads the geometry from the window and writes it if it changed.
-func (s *windowState) capture(window *application.WebviewWindow) {
-	if window.IsMinimised() || window.IsFullscreen() {
-		return
-	}
-	maximised := window.IsMaximised()
-	width, height := window.Size()
-	x, y := window.Position()
-
-	s.mu.Lock()
-	next := s.windowGeometry
-	next.Maximised = maximised
-	// A maximised window keeps the size and place it returns to.
-	if !maximised && width >= minWidth && height >= minHeight {
-		next.Width, next.Height = width, height
-		next.HasPosition = positionRestorable()
-		if next.HasPosition {
-			next.X, next.Y = x, y
-		}
-	}
-	changed := next != s.windowGeometry
-	s.windowGeometry = next
-	s.mu.Unlock()
-
-	if !changed {
-		return
-	}
-	if err := writeGeometry(s.path, next); err != nil {
+	if err := writeGeometry(s.path, s.windowGeometry); err != nil {
 		s.logger.Warn("store window geometry", "error", err)
-	}
-}
-
-// bringOnScreen centres the window if no screen shows a usable part of it.
-func (s *windowState) bringOnScreen(window *application.WebviewWindow) {
-	s.mu.Lock()
-	restored := s.HasPosition
-	s.mu.Unlock()
-	if !restored {
 		return
 	}
-	screens := application.Get().Screen.GetAll()
-	if len(screens) == 0 {
-		return
-	}
-	bounds := window.Bounds()
-	for _, screen := range screens {
-		if visibleEnough(bounds, screen.Bounds) {
-			return
-		}
-	}
-	s.logger.Info("stored window position is off screen, centring")
-	window.Center()
-}
-
-// visibleEnough reports whether enough of the window is on the screen to
-// grab it: a strip of its top edge, where the drag region is.
-func visibleEnough(window, screen application.Rect) bool {
-	const grab = 80
-	top := application.Rect{X: window.X, Y: window.Y, Width: window.Width, Height: grab}
-	shown := top.Intersect(screen)
-	return shown.Width >= grab && shown.Height >= grab/2
+	s.saved = s.windowGeometry
 }
 
 func writeGeometry(path string, geometry windowGeometry) error {

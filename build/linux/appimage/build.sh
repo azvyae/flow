@@ -2,10 +2,10 @@
 # Builds Flow's AppImage: the program, its desktop entry, icons and metainfo,
 # packed as a SquashFS image behind the AppImage runtime.
 #
-# It does not bundle GTK, WebKitGTK or PipeWire (see AppRun and the README for
-# why). Needs mksquashfs (squashfs-tools) and curl.
+# It uses the system graphics and audio libraries. Needs mksquashfs
+# (squashfs-tools) and curl.
 #
-# Environment, set by build/linux/Taskfile.yml:
+# Environment, set by build/linux/scripts/package.sh:
 #   BINARY         the built program
 #   DESKTOP_ID     dev.azvya.flow
 #   METAINFO       the metainfo file with the version filled in
@@ -57,6 +57,8 @@ install -D -m 0755 "$BINARY" "$appdir/usr/bin/flow"
 install -D -m 0755 "$here/AppRun" "$appdir/AppRun"
 install -D -m 0644 "$linux_dir/$DESKTOP_ID.desktop" "$appdir/usr/share/applications/$DESKTOP_ID.desktop"
 install -D -m 0644 "$METAINFO" "$appdir/usr/share/metainfo/$DESKTOP_ID.metainfo.xml"
+install -D -m 0644 "$linux_dir/../../LICENSE" "$appdir/usr/share/doc/flow/LICENSE"
+install -D -m 0644 "$linux_dir/../../THIRD_PARTY_NOTICES.txt" "$appdir/usr/share/doc/flow/THIRD_PARTY_NOTICES.txt"
 for size in 16 32 48 64 128 256 512; do
     install -D -m 0644 "$linux_dir/icons/${size}x${size}.png" \
         "$appdir/usr/share/icons/hicolor/${size}x${size}/apps/$DESKTOP_ID.png"
