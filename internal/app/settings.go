@@ -210,7 +210,11 @@ func (s *SettingsService) restoreLocal(before, next core.Settings) error {
 
 func (s *SettingsService) applySpotifyOptions(next core.Settings) {
 	if s.remote != nil {
+		// Like local music, Spotify starts at full volume. Soloist's own
+		// default of 40 makes it sound weak beside every other player.
+		full := 100
 		s.remote.SetOptions(spotify.Options{
+			InitialVolume: &full,
 			AudioDevice:   next.OutputDeviceID,
 			Exclusive:     next.Exclusive,
 			Normalization: spotify.NormalizationFor(next.Normalization),
