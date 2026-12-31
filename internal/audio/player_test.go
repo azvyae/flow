@@ -314,6 +314,8 @@ func TestFormatChangeReopensDevice(t *testing.T) {
 	if err := r.p.Play(audiotest.Path(set[0])); err != nil {
 		t.Fatal(err)
 	}
+	// SetBudget replaces what is left, so the first frames must be gone.
+	r.untilCaptured(int(held))
 	for i := 1; i < len(set); i++ {
 		if err := r.p.SetNext(audiotest.Path(set[i])); err != nil {
 			t.Fatal(err)

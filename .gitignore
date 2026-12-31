@@ -1,7 +1,7 @@
 # Build and smoke test output
-bin/
+/bin/
 .task/
-smoke/
+/smoke/
 
 # Editors and systems
 .DS_Store
