@@ -130,16 +130,18 @@ func durationToFrames(d time.Duration, rate int) int64 {
 // NewPlayer starts a player. It does not open the device until something is
 // played.
 func NewPlayer(opts Options) (*Player, error) {
+	log := opts.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	backend := opts.Backend
 	if backend == nil {
 		var err error
 		if backend, err = output.System(); err != nil {
-			return nil, err
+			// Playing reports the problem; browsing the library still works.
+			log.Warn("no audio output", "error", err)
+			backend = output.Unavailable(err)
 		}
-	}
-	log := opts.Logger
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
 	}
 	p := &Player{
 		opts:      opts,

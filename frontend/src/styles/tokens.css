@@ -186,7 +186,6 @@
 @supports (color: AccentColor) and (color: color-mix(in oklab, red 50%, blue)) {
   :root[data-accent='system'] {
     --accent: AccentColor;
-    --on-accent: AccentColorText;
     --accent-text: color-mix(in oklab, AccentColor 78%, black);
     --accent-soft: color-mix(in srgb, AccentColor 14%, transparent);
     --focus-ring: color-mix(in srgb, AccentColor 60%, transparent);
@@ -264,5 +263,13 @@
     --positive: CanvasText;
     --caution: CanvasText;
     --negative: CanvasText;
+  }
+}
+
+/* White on dark and medium accents, black on light ones (yellow). Not
+   AccentColorText: WebKit on macOS answers black for the standard blue. */
+@supports (color: AccentColor) and (color: oklch(from red round(1.21 - l) 0 0)) {
+  :root[data-accent='system'] {
+    --on-accent: oklch(from AccentColor round(1.21 - l) 0 0);
   }
 }
