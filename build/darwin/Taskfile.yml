@@ -19,7 +19,7 @@ tasks:
       - rm -rf "{{.BUNDLE}}"
       - mkdir -p "{{.BUNDLE}}/Contents/MacOS" "{{.BUNDLE}}/Contents/Resources"
       - lipo -create "{{.STAGE}}/flow-amd64" "{{.STAGE}}/flow-arm64" -output "{{.BUNDLE}}/Contents/MacOS/flow"
-      - lipo -verify_arch x86_64 arm64 "{{.BUNDLE}}/Contents/MacOS/flow"
+      - lipo "{{.BUNDLE}}/Contents/MacOS/flow" -verify_arch x86_64 arm64
       - cp build/darwin/icons.icns LICENSE THIRD_PARTY_NOTICES.txt "{{.BUNDLE}}/Contents/Resources/"
       - cp build/darwin/Info.plist "{{.BUNDLE}}/Contents/Info.plist"
       - plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" "{{.BUNDLE}}/Contents/Info.plist"

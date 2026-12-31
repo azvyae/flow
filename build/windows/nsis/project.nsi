@@ -5,10 +5,13 @@ ManifestDPIAware true
 !include "MUI2.nsh"
 !include "x64.nsh"
 
-!define MUI_ICON "build/windows/icon.ico"
-!define MUI_UNICON "build/windows/icon.ico"
+!define MUI_ICON "build\windows\icon.ico"
+!define MUI_UNICON "build\windows\icon.ico"
 !define MUI_ABORTWARNING
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\dev.azvya.flow"
+
+; NSIS on Windows only finds files behind backslashes.
+!searchreplace WORK_DIR "${FLOW_WORK_DIR}" "/" "\"
 
 Name "Flow"
 OutFile "${FLOW_OUTPUT}"
@@ -40,7 +43,7 @@ FunctionEnd
 Section "Flow"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "${FLOW_WORK_DIR}/flow.exe"
+  File "${WORK_DIR}\flow.exe"
   File "LICENSE"
   File "THIRD_PARTY_NOTICES.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
