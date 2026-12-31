@@ -148,6 +148,7 @@ func newStage(t testing.TB, albums int) *stage {
 		}
 	}
 	b.Output = flow.NewOutputService(ctx, settings, engine, nil)
+	mac = false
 	s.u = New(b, stageHost{s})
 	t.Cleanup(func() {
 		cancel()
@@ -160,6 +161,7 @@ func newStage(t testing.TB, albums int) *stage {
 		}
 	})
 	s.settle()
+	s.u.notice = "" // a machine without sound says so, which moves the content down
 	return s
 }
 

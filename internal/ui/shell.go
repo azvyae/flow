@@ -16,7 +16,8 @@ import (
 	"github.com/azvyae/flow/internal/core"
 )
 
-const mac = runtime.GOOS == "darwin"
+// mac selects the Mac layout; tests fix it so that they click the same places.
+var mac = runtime.GOOS == "darwin"
 
 // views draw the content area, by route name. Files register their own.
 var views = map[string]func(u *UI, gtx C, id string){}
