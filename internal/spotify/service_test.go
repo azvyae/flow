@@ -1,6 +1,7 @@
 package spotify
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -304,5 +305,43 @@ func TestServiceCloseStopsSoloist(t *testing.T) {
 	// The token stays: closing Swara is not signing out.
 	if tok, _ := r.web.store.Load(ctx); tok == nil {
 		t.Error("Close removed the token")
+	}
+}
+
+// failingStore is a keychain that cannot be written.
+type failingStore struct{ MemoryStore }
+
+func (*failingStore) Save(context.Context, *Token) error { return errors.New("no secret service") }
+
+func TestServiceTellsWhatIsWrongWithTheSignIn(t *testing.T) {
+	r := newServiceRig(t, fakeSettings{})
+	r.svc.auth.store = &failingStore{}
+	ctx := testContext(t)
+	r.svc.Configure(ctx, core.SpotifyConfig{ClientID: testClientID, SoloistPath: r.fake.path})
+	r.signIn()
+	st := r.status("the keychain warning", func(st core.SpotifyStatus) bool { return st.LoggedIn && st.User != nil })
+	if !strings.Contains(st.Error, "could not save") {
+		t.Errorf("status with a broken keychain = %q", st.Error)
+	}
+
+	// What the first playback showed about the subscription reaches the interface.
+	r.svc.Player().SetProduct("premium")
+	if st := r.svc.Status(); st.User.Product != "premium" {
+		t.Errorf("product after a Premium-only request = %q", st.User.Product)
+	}
+
+	r.svc.auth.mu.Lock()
+	r.svc.auth.token, r.svc.auth.needReauth = nil, true // what invalid_grant leaves
+	r.svc.auth.mu.Unlock()
+	if st := r.svc.Status(); st.LoggedIn || !strings.Contains(st.Error, "expired") {
+		t.Errorf("status after an expired sign-in = %+v", st)
+	}
+}
+
+func TestServiceExplainsABadSoloistBeforeSignIn(t *testing.T) {
+	r := newServiceRig(t, fakeSettings{VersionExit: 3})
+	st := r.svc.Configure(testContext(t), core.SpotifyConfig{ClientID: testClientID, SoloistPath: r.fake.path})
+	if st.SoloistFound || !strings.Contains(st.Error, "not a working Soloist") {
+		t.Errorf("status = %+v", st)
 	}
 }

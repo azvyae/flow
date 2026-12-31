@@ -182,6 +182,21 @@ func (s *wasapiStream) devicesChanged(devices []core.OutputDevice) {
 	}
 }
 
+// volumeActive records whether a hardware volume alters an exclusive stream.
+func (s *wasapiStream) volumeActive(active bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.Contains(s.info.Reasons, "volume") == active {
+		return
+	}
+	if active {
+		s.info.Reasons = slices.Insert(s.info.Reasons, 0, "volume")
+	} else {
+		s.info.Reasons = slices.DeleteFunc(s.info.Reasons, func(reason string) bool { return reason == "volume" })
+	}
+	s.notify(Event{Kind: InfoChanged})
+}
+
 func (b *wasapi) runStream(ctx context.Context, s *wasapiStream, cfg Config, ready chan<- error) {
 	defer close(s.done)
 	defer func() {
@@ -200,6 +215,7 @@ func (b *wasapi) runStream(ctx context.Context, s *wasapiStream, cfg Config, rea
 	if err == nil {
 		defer playback.client.release()
 		defer playback.render.release()
+		defer playback.volume.release()
 		b.mu.Lock()
 		b.streams[s] = struct{}{}
 		b.mu.Unlock()
@@ -217,6 +233,8 @@ func (b *wasapi) runStream(ctx context.Context, s *wasapiStream, cfg Config, rea
 
 type wasapiPlayback struct {
 	client, render *wasapiObject
+	volume         *wasapiObject // hardware volume of an exclusive stream, or nil
+	exclusive      bool
 	layout         wasapiLayout
 	period         time.Duration
 	capacity       uint32
@@ -320,6 +338,18 @@ func wasapiOpen(ctx context.Context, s *wasapiStream, cfg Config) (*wasapiPlayba
 		client.release()
 		return nil, err
 	}
+	var volume *wasapiObject
+	if info.Exclusive {
+		if volume, err = wasapiHardwareVolume(device); err != nil {
+			if !slices.Contains(info.Reasons, "unknown") {
+				info.Reasons = append(info.Reasons, "unknown")
+			}
+			info.Notes = append(info.Notes, "Windows did not say whether the device has a hardware volume: "+err.Error())
+		} else if !wasapiUnity(volume) {
+			info.Reasons = slices.Insert(info.Reasons, 0, "volume")
+			info.Notes = append(info.Notes, "the device's hardware volume was not at 0 dB when the stream was opened")
+		}
+	}
 	s.info = info
 	s.rb = ring.New(cfg.bufferFrames(), cfg.Format.Channels)
 	enc := layout.encoding
@@ -330,7 +360,7 @@ func wasapiOpen(ctx context.Context, s *wasapiStream, cfg Config) (*wasapiPlayba
 	bufferDuration := time.Duration(capacity) * time.Second / time.Duration(cfg.Format.SampleRate)
 	period := min(10*time.Millisecond, max(time.Millisecond, bufferDuration/4))
 	return &wasapiPlayback{
-		client: client, render: render, layout: layout, capacity: capacity, period: period,
+		client: client, render: render, volume: volume, exclusive: info.Exclusive, layout: layout, capacity: capacity, period: period,
 		pending: make([]wasapiPacket, 0, int(bufferDuration/period)+2),
 	}, nil
 }
@@ -348,7 +378,23 @@ func wasapiOpenExclusive(ctx context.Context, device *wasapiObject, src Format) 
 		w := layout.wave(src)
 		hr := client.call(7, wasapiExclusive, uintptr(unsafe.Pointer(&w)), 0) // IsFormatSupported
 		if hr == 0 {
-			err = wasapiInitialize(client, wasapiExclusive, 0, &w)
+			err = wasapiInitialize(client, wasapiExclusive, 0, wasapiBufferHNS, &w)
+			if errors.Is(err, syscall.Errno(wasapiNotAligned)) {
+				// The failed client knows the next aligned size; a new
+				// one has to be initialized with it.
+				var frames uint32
+				err = wasapiError("get aligned buffer size", client.call(4, uintptr(unsafe.Pointer(&frames))))
+				client.release()
+				if err != nil {
+					return nil, wasapiLayout{}, err
+				}
+				if client, err = wasapiActivate(device); err != nil {
+					return nil, wasapiLayout{}, err
+				}
+				rate := uint64(src.SampleRate)
+				duration := (uint64(frames)*10_000_000 + rate/2) / rate
+				err = wasapiInitialize(client, wasapiExclusive, 0, uintptr(duration), &w)
+			}
 			if err == nil {
 				return client, layout, nil
 			}
@@ -383,7 +429,7 @@ func wasapiOpenShared(device *wasapiObject, src Format) (*wasapiObject, wasapiLa
 		}
 		layout := wasapiLayout{encoding: enc, validBits: enc.Bits()}
 		w := layout.wave(src)
-		err = wasapiInitialize(client, wasapiShared, wasapiAutoConvert|wasapiSRCQuality, &w)
+		err = wasapiInitialize(client, wasapiShared, wasapiAutoConvert|wasapiSRCQuality, wasapiBufferHNS, &w)
 		if err == nil {
 			return client, layout, mixer, nil
 		}
@@ -419,6 +465,13 @@ func (p *wasapiPlayback) run(s *wasapiStream) {
 	var ticker *time.Ticker
 	var tick <-chan time.Time
 	var ringPos int64
+	var volumeAt time.Time
+	checkVolume := func() {
+		if p.volume != nil && time.Since(volumeAt) >= 500*time.Millisecond {
+			volumeAt = time.Now()
+			s.volumeActive(!wasapiUnity(p.volume))
+		}
+	}
 	stopTicker := func() {
 		if ticker != nil {
 			ticker.Stop()
@@ -432,6 +485,8 @@ func (p *wasapiPlayback) run(s *wasapiStream) {
 			if err := p.fill(s); err != nil {
 				stopTicker()
 				s.markLost(err)
+			} else {
+				checkVolume()
 			}
 		case req := <-s.requests:
 			var res wasapiResult
@@ -458,6 +513,7 @@ func (p *wasapiPlayback) run(s *wasapiStream) {
 					if res.err == nil {
 						ticker = time.NewTicker(p.period)
 						tick = ticker.C
+						checkVolume()
 					}
 				}
 			case wasapiStop, wasapiClose:
@@ -520,6 +576,16 @@ func (p *wasapiPlayback) fill(s *wasapiStream) error {
 	dst := unsafe.Slice(p.buffer, int(frames)*channels*p.layout.encoding.Bytes())
 	p.buffer = nil
 	got := s.render.Render(dst, int(frames), true)
+	if got == 0 && p.exclusive {
+		// No mixer fills in for a starved exclusive stream, and the device
+		// may play what is left in its buffer again.
+		hr := p.render.call(4, uintptr(frames), 2) // AUDCLNT_BUFFERFLAGS_SILENT
+		if err := wasapiError("submit silence", hr); err != nil {
+			return err
+		}
+		p.written += int64(frames)
+		return nil
+	}
 	if got == 0 {
 		// With timer-driven buffering, a zero-frame release leaves the
 		// device buffer untouched. Avoid queuing a buffer of silence.

@@ -216,10 +216,10 @@
           {track.title}{#if track.explicit}<span class="tag" title="Explicit">E</span>{/if}
         </span>
         {#if showArtwork || (albumArtist !== undefined && joinArtists(track.artists) !== albumArtist)}
-          <span class="artist truncate">{joinArtists(track.artists)}</span>
+          <span class="artist truncate" title={joinArtists(track.artists)}>{joinArtists(track.artists)}</span>
         {/if}
       </span>
-      {#if showAlbum}<span class="album truncate">{track.album.title}</span>{/if}
+      {#if showAlbum}<span class="album truncate" title={track.album.title}>{track.album.title}</span>{/if}
       {#if showFormat}<span class="format">{formatShort(track.format)}</span>{/if}
       <span class="time">{formatTime(track.durationMs)}</span>
       {#if onremove}

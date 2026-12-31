@@ -98,7 +98,9 @@ func wire(sh *shell) error {
 	}
 	settings := app.NewSettingsService(path, initial, local, remote, emit)
 	if account.ClientID != "" || account.SoloistPath != "" {
-		remote.Configure(ctx, account)
+		// The keychain may be locked and Soloist slow to answer: neither may
+		// hold the window back. The status reaches the interface as an event.
+		go remote.Configure(ctx, account)
 	}
 	player := app.NewPlayerService(ctx, lib, local, remote.Player(), emit)
 	sh.app.RegisterService(application.NewService(player))

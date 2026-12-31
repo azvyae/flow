@@ -78,6 +78,8 @@ func (p *PlayerService) playLocal(req core.PlayRequest) error {
 		req.StartIndex = localStartIndex(req.TrackIDs, tracks, min(max(0, req.StartIndex), len(req.TrackIDs)-1))
 	case strings.HasPrefix(req.ContextID, "local:track:"):
 		tracks, err = p.localTracks([]string{req.ContextID})
+	case strings.HasPrefix(req.ContextID, sortedSongs):
+		tracks, err = p.sortedSongs(req.ContextID)
 	default:
 		tracks, err = p.lib.ContextTracks(p.ctx, req.ContextID)
 	}
@@ -91,6 +93,25 @@ func (p *PlayerService) playLocal(req core.PlayRequest) error {
 		}
 	}
 	return p.startLocalQueue(tracks, req, true, 0)
+}
+
+// sortedSongs is the "local:songs" context in the order the Songs view shows:
+// "local:songs:<sort>:asc" or "local:songs:<sort>:desc".
+const sortedSongs = "local:songs:"
+
+func (p *PlayerService) sortedSongs(contextID string) ([]core.Track, error) {
+	sort, direction, _ := strings.Cut(strings.TrimPrefix(contextID, sortedSongs), ":")
+	var tracks []core.Track
+	for {
+		page, err := p.lib.Tracks(p.ctx, core.ListQuery{Offset: len(tracks), Limit: 1000, Sort: sort, Desc: direction == "desc"})
+		if err != nil {
+			return nil, err
+		}
+		tracks = append(tracks, page.Items...)
+		if len(page.Items) == 0 || len(tracks) >= page.Total {
+			return tracks, nil
+		}
+	}
 }
 
 func (p *PlayerService) startLocalQueue(tracks []core.Track, req core.PlayRequest, play bool, positionMs int64) error {
@@ -121,7 +142,16 @@ func (p *PlayerService) startLocalQueue(tracks []core.Track, req core.PlayReques
 	if duration := items[start].Track.DurationMs; duration > 0 {
 		positionMs = min(positionMs, duration)
 	}
-	if err := p.loadLocal(items[start], play, time.Duration(positionMs)*time.Millisecond); err != nil {
+	// "Play" on an album or playlist starts at the first track that works; a
+	// track the user picked is never swapped for another.
+	picked := req.ContextID == "" || req.TrackID != "" || req.StartIndex > 0
+	err := p.loadLocal(items[start], play, time.Duration(positionMs)*time.Millisecond)
+	for i := start + 1; !picked && errors.Is(err, errUnplayable) && i < len(items); i++ {
+		if next := p.loadLocal(items[i], play, 0); next == nil || !errors.Is(next, errUnplayable) {
+			start, err = i, next
+		}
+	}
+	if err != nil {
 		return err
 	}
 	q.items, q.baseline, q.cursor = items, baseline, start
@@ -146,10 +176,35 @@ func (p *PlayerService) selectLocal(index int, play bool) error {
 	return nil
 }
 
+// selectPlayable selects the entry at index, or the nearest one in the given
+// direction whose file can be played. Without it one missing file would stop
+// Next and Previous from getting past it.
+func (p *PlayerService) selectPlayable(index, step int, play bool) error {
+	q := &p.localQueue
+	var first error
+	for range q.items {
+		err := p.selectLocal(index, play)
+		if err == nil || !errors.Is(err, errUnplayable) {
+			return err
+		}
+		if first == nil {
+			first = err
+		}
+		index += step
+		if index == len(q.items) && p.localState.Repeat == core.RepeatAll {
+			index = 0
+		}
+		if index < 0 || index == len(q.items) {
+			break
+		}
+	}
+	return first
+}
+
 func (p *PlayerService) loadLocal(item core.QueueItem, play bool, at time.Duration) error {
 	path, err := p.lib.TrackPath(p.ctx, item.Track.ID)
 	if err != nil {
-		return fmt.Errorf("locate %q: %w", item.Track.Title, err)
+		return p.loadFailed(item, "", err)
 	}
 	if err := p.quietSpotify(p.ctx); err != nil {
 		return err
@@ -161,17 +216,25 @@ func (p *PlayerService) loadLocal(item core.QueueItem, play bool, at time.Durati
 		err = p.local.Load(path, at)
 	}
 	if err != nil {
-		if p.source == core.SourceLocal {
-			p.localState.Error = err.Error()
-			p.refreshLocal()
-		}
-		return fmt.Errorf("load %q: %w", item.Track.Title, err)
+		return p.loadFailed(item, path, err)
 	}
 	q := &p.localQueue
 	q.path, q.loadedAt, q.finished, q.staged = path, started, false, nil
 	p.localState.Error = ""
 	p.localState.PositionMs = at.Milliseconds()
 	return nil
+}
+
+func (p *PlayerService) loadFailed(item core.QueueItem, path string, err error) error {
+	worded := unplayable(item.Track, path, err)
+	if worded == nil {
+		worded = plain(err)
+	}
+	if p.source == core.SourceLocal {
+		p.localState.Error = worded.Error()
+		p.refreshLocal()
+	}
+	return worded
 }
 
 func (p *PlayerService) refreshLocal() {
@@ -217,22 +280,25 @@ func (p *PlayerService) primeLocal() {
 	if next.item.UID != "" {
 		path, err := p.lib.TrackPath(p.ctx, next.item.Track.ID)
 		if err != nil {
-			p.clearFailedPreload(fmt.Errorf("locate next track %q: %w", next.item.Track.Title, err))
+			p.clearFailedPreload(unplayable(next.item.Track, "", err), err)
 			return
 		}
 		next.path = path
 	}
 	next.since = time.Now()
 	if err := p.local.SetNext(next.path); err != nil {
-		p.clearFailedPreload(fmt.Errorf("preload %q: %w", next.item.Track.Title, err))
+		p.clearFailedPreload(unplayable(next.item.Track, next.path, err), err)
 		return
 	}
 	q.staged = append(q.staged, next)
 }
 
-func (p *PlayerService) clearFailedPreload(err error) {
+func (p *PlayerService) clearFailedPreload(worded, err error) {
 	reportPlaybackError(err)
-	p.localState.Error = err.Error()
+	if worded == nil {
+		worded = plain(err)
+	}
+	p.localState.Error = worded.Error()
 	// SetNext leaves its previous preload in place if opening a new file fails.
 	since := time.Now()
 	if err := p.local.SetNext(""); err != nil {
@@ -291,7 +357,7 @@ func (p *PlayerService) localEvent(e audio.Event) {
 		p.refreshLocal()
 	case audio.EventDeviceLost, audio.EventError:
 		if e.Err != nil {
-			p.localState.Error = e.Err.Error()
+			p.localState.Error = p.localEventError(e).Error()
 			reportPlaybackError(e.Err)
 		}
 		p.refreshLocal()
@@ -329,21 +395,37 @@ func (p *PlayerService) continueLocal() {
 	q := &p.localQueue
 	q.finished, q.staged = false, nil
 	index := q.next(p.localState.Repeat, true)
-	for attempts := 0; index >= 0 && attempts < len(q.items); attempts++ {
-		if err := p.selectLocal(index, true); err == nil {
-			return
-		} else {
-			p.localState.Error = err.Error()
-			reportPlaybackError(err)
-		}
-		index++
-		if index == len(q.items) && p.localState.Repeat == core.RepeatAll {
-			index = 0
-		}
-		if index == len(q.items) || p.localState.Repeat == core.RepeatOne {
-			return
+	if index < 0 {
+		return
+	}
+	var err error
+	if p.localState.Repeat == core.RepeatOne {
+		err = p.selectLocal(index, true)
+	} else {
+		err = p.selectPlayable(index, 1, true)
+	}
+	if err != nil {
+		p.localState.Error = err.Error()
+		reportPlaybackError(err)
+	}
+}
+
+// localEventError words an error the engine reported while playing.
+func (p *PlayerService) localEventError(e audio.Event) error {
+	if e.Kind == audio.EventDeviceLost {
+		return &userError{"The output device stopped working, so playback is paused.", e.Err}
+	}
+	// The engine only ever holds the current track and the one after it.
+	from := max(0, p.localQueue.cursor)
+	for _, item := range p.localQueue.items[from:min(from+2, len(p.localQueue.items))] {
+		if path, err := p.lib.TrackPath(p.ctx, item.Track.ID); err == nil && path == e.Path {
+			if worded := unplayable(item.Track, e.Path, e.Err); worded != nil {
+				return worded
+			}
+			break
 		}
 	}
+	return plain(e.Err)
 }
 
 func (p *PlayerService) resetLocal() {

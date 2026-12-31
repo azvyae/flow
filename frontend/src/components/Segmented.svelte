@@ -5,6 +5,7 @@
 -->
 <script lang="ts" generics="T extends string">
   import { createSpringValue, type SpringValue } from '$lib/motion/spring-value';
+  import { untrack } from 'svelte';
   import { ios } from '$lib/motion/ios';
 
   interface Props {
@@ -20,14 +21,18 @@
   const index = $derived(Math.max(0, options.findIndex((o) => o.value === value)));
 
   $effect(() => {
-    spring = createSpringValue(index, (x) => (highlight.style.transform = `translateX(${x * 100}%)`), {
+    // Created once: depending on the index would replace the spring on every change.
+    const initial = untrack(() => index);
+    spring = createSpringValue(initial, (x) => (highlight.style.transform = `translateX(${x * 100}%)`), {
       spring: ios.segment,
       epsilon: 0.001,
     });
+    spring.set(initial);
     return () => spring?.stop();
   });
   $effect(() => {
-    if (spring && spring.target !== index) spring.to(index);
+    const next = index;
+    if (spring && spring.target !== next) spring.to(next);
   });
 
   function onkeydown(event: KeyboardEvent) {

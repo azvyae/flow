@@ -53,6 +53,7 @@ type Client struct {
 	blockedUntil time.Time
 	blockedQuota bool
 	inflight     map[string]*inflightCall
+	epoch        int // bumped by reset: older answers belong to another account
 }
 
 type inflightCall struct {
@@ -75,11 +76,22 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 // reset drops everything remembered from Spotify. Called on sign-out and
 // when the client ID changes.
 func (c *Client) reset() {
-	c.cache.clear()
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.epoch++
+	c.inflight = make(map[string]*inflightCall)
+	c.cache.clear()
 	c.blockedUntil = time.Time{}
 	c.blockedQuota = false
-	c.mu.Unlock()
+}
+
+// remember caches an answer unless the account changed while it was on its way.
+func (c *Client) remember(epoch int, key string, value any, etag string, ttl time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.epoch == epoch {
+		c.cache.put(key, value, etag, ttl, c.now())
+	}
 }
 
 // blocked reports a 429 window that is still open.
@@ -306,18 +318,21 @@ func getJSON[T any](ctx context.Context, c *Client, path string, q url.Values, t
 	}
 	call := &inflightCall{done: make(chan struct{})}
 	c.inflight[key] = call
+	epoch := c.epoch
 	c.mu.Unlock()
 
-	v, err := fetchJSON[T](ctx, c, key, rawURL, path, entry, ttl)
+	v, err := fetchJSON[T](ctx, c, epoch, key, rawURL, path, entry, ttl)
 	call.value, call.err = v, err
 	c.mu.Lock()
-	delete(c.inflight, key)
+	if c.inflight[key] == call {
+		delete(c.inflight, key)
+	}
 	c.mu.Unlock()
 	close(call.done)
 	return v, err
 }
 
-func fetchJSON[T any](ctx context.Context, c *Client, key, rawURL, path string, stale *cacheEntry, ttl time.Duration) (*T, error) {
+func fetchJSON[T any](ctx context.Context, c *Client, epoch int, key, rawURL, path string, stale *cacheEntry, ttl time.Duration) (*T, error) {
 	var etag string
 	var cached *T
 	if stale != nil && stale.etag != "" {
@@ -339,7 +354,7 @@ func fetchJSON[T any](ctx context.Context, c *Client, key, rawURL, path string, 
 			return nil, fmt.Errorf("spotify: web api %s: cannot read the answer: %w", path, err)
 		}
 		if ttl > 0 {
-			c.cache.put(key, v, resp.header.Get("ETag"), ttl, c.now())
+			c.remember(epoch, key, v, resp.header.Get("ETag"), ttl)
 		}
 		return v, nil
 	}

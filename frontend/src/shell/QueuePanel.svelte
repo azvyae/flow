@@ -55,7 +55,7 @@
         <Artwork url={current.track.artworkUrl} size={48} source={current.track.source} />
         <div class="text">
           <span class="title truncate" title={current.track.title}>{current.track.title}</span>
-          <span class="artist truncate">{joinArtists(current.track.artists)}</span>
+          <span class="artist truncate" title={joinArtists(current.track.artists)}>{joinArtists(current.track.artists)}</span>
         </div>
       </div>
 

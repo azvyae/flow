@@ -481,7 +481,7 @@ export function createMockApi(options: MockOptions = {}): Api {
   function contextTracks(contextId: string): number[] | null {
     const l = lib();
     const [, kind, n] = contextId.split(':');
-    if (contextId === 'local:songs') return Array.from(order('title', false));
+    if (kind === 'songs') return Array.from(order(n || 'title', contextId.endsWith(':desc')));
     if (kind === 'album') return l.albumTracks[Number(n) - 1] ?? null;
     if (kind === 'artist') return l.artistAlbums[Number(n) - 1]?.flatMap((a) => l.albumTracks[a]) ?? null;
     if (kind === 'playlist') return findPlaylist(contextId)?.trackIds.map(trackIndex) ?? null;

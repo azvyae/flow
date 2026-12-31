@@ -17,6 +17,7 @@
   let busy = $state('');
   let error = $state('');
   let feedback = $state('');
+  let signingIn = $state(false);
   const status = $derived(spotify.status);
   const config = $derived(draft ?? {
     clientId: status?.clientId ?? '',
@@ -140,7 +141,7 @@
     <h2 id="spotify-account">Spotify Account</h2>
     {#if status.loggedIn}
       <p>Signed in{status.user?.displayName ? ` as ${status.user.displayName}` : ''}.</p>
-      {#if status.user && status.user.product !== 'premium'}<p>Spotify playback requires Spotify Premium.</p>{/if}
+      {#if status.user?.product && status.user.product !== 'premium'}<p>Spotify playback requires Spotify Premium.</p>{/if}
       <div class="actions">
         <button class="btn" type="button" disabled={Boolean(busy)} onclick={() => run('account', 'Disconnecting…', async () => {
           await api.spotify.logout();
@@ -157,10 +158,19 @@
         <button class="btn" type="button" onclick={() => open('account', 'https://github.com/azvyae/swara/blob/main/PRIVACY.md')}>Swara Privacy Policy</button>
       </div>
       <button class="btn primary" type="button" disabled={!status.configured || Boolean(busy) || Boolean(draft)} onclick={() => run('account', 'Waiting for sign-in in your browser…', async () => {
-        await api.spotify.login();
+        signingIn = true;
+        try {
+          await api.spotify.login();
+        } finally {
+          signingIn = false;
+        }
         await refreshSpotify();
         if (spotify.status?.loggedIn) feedback = 'Signed in to Spotify.';
       })}>Sign In</button>
+      {#if signingIn}
+        <!-- Without this, closing the browser tab would leave the page waiting for five minutes. -->
+        <button class="btn" type="button" onclick={() => void api.spotify.logout().catch(() => {})}>Cancel Sign-In</button>
+      {/if}
     {/if}
     {@render notice('account')}
   </section>

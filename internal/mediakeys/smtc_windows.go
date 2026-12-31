@@ -250,7 +250,7 @@ func (s *smtc) apply(v *view) {
 	if first || !prev.sameTrack(v) {
 		s.showTrack(v)
 	}
-	if s.controls2 != nil && (first || !prev.sameTrack(v) || prev.status != v.status ||
+	if s.controls2 != nil && (first || !prev.sameTrack(v) || prev.status != v.status || prev.canSeek != v.canSeek ||
 		prev.positionMs != v.positionMs || prev.positionAt != v.positionAt) {
 		s.showTimeline(v)
 	}

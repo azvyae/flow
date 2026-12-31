@@ -96,10 +96,10 @@ export interface TrackMenuOptions {
 export function trackMenu(track: Track, options: TrackMenuOptions): MenuItem[] {
   const local = track.source === 'local';
   const items: MenuItem[] = [];
-  if (track.playable && (local || canPlaySpotify())) {
+  if (track.playable) {
     if (options.allowPlay !== false) items.push({ label: 'Play', action: options.play });
     if (local && player.state.source !== 'spotify') items.push({ label: 'Play Next', action: () => player.playNext([track.id]) });
-    if (options.allowEnqueue !== false && (!player.state.source || player.state.source === track.source)) {
+    if (options.allowEnqueue !== false && (local || canPlaySpotify()) && (!player.state.source || player.state.source === track.source)) {
       items.push({ label: 'Add to Queue', action: () => player.addToQueue([track.id]) });
     }
   }
@@ -140,10 +140,8 @@ export function trackMenu(track: Track, options: TrackMenuOptions): MenuItem[] {
 /** The context menu for an album tile. */
 export function albumMenu(album: { id: string; artists: { id: string }[]; externalUrl?: string }, onArtistPage = false): MenuItem[] {
   const items: MenuItem[] = [
-    ...(!album.id.startsWith('spotify:') || canPlaySpotify() ? [
-      { label: 'Play', action: () => player.play({ contextId: album.id, shuffle: false }) },
-      { label: 'Shuffle', action: () => player.play({ contextId: album.id, shuffle: true }) },
-    ] : []),
+    { label: 'Play', action: () => player.play({ contextId: album.id, shuffle: false }) },
+    { label: 'Shuffle', action: () => player.play({ contextId: album.id, shuffle: true }) },
     { label: 'Show Album', separated: true, action: () => router.go(musicDetail('album', album.id)) },
   ];
   const artist = album.artists[0];

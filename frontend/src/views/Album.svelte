@@ -12,14 +12,12 @@
   import { api, type Track } from '$lib/api';
   import { trackMenu } from '$lib/actions';
   import { codecName, formatBadge, formatCount, formatTotal, joinArtists } from '$lib/format';
-  import { canPlaySpotify } from '$lib/state/spotify.svelte';
   import { player } from '$lib/state/player.svelte';
   import { message, resource } from '$lib/state/resource.svelte';
   import { musicDetail, pathFor } from '$lib/router';
   import { router } from '$lib/state/router.svelte';
 
   let { id, fromSpotify = false }: { id: string; fromSpotify?: boolean } = $props();
-  const playable = $derived(!fromSpotify || canPlaySpotify());
 
   const album = resource(() => `album:${id}`, () => fromSpotify ? api.spotify.album(id) : api.library.album(id), () => !fromSpotify);
   const data = $derived(album.value);
@@ -34,7 +32,7 @@
     return [...groups.entries()].sort((a, b) => a[0] - b[0]);
   });
   const artistName = $derived(data ? joinArtists(data.artists) : '');
-  const play = (trackId = '', shuffle = false) => playable && player.play({ contextId: id, trackId, shuffle });
+  const play = (trackId = '', shuffle = false) => player.play({ contextId: id, trackId, shuffle });
 </script>
 
 {#if album.error}
@@ -43,7 +41,7 @@
   <header class="album">
     <Artwork url={data.artworkUrl} size={208} source={data.source} glyph="vinyl-record" />
     <div class="text">
-      <h1 class="large-title selectable">{data.title}</h1>
+      <h1 class="large-title selectable">{data.title || 'Unknown Album'}</h1>
       <p class="title-3 artist">
         {#each data.artists as artist, i (artist.id)}
           {#if i > 0}<span class="secondary">, </span>{/if}
@@ -67,8 +65,8 @@
       {/if}
       {#if fromSpotify}<SpotifyLink href={data.externalUrl || undefined} />{/if}
       <div class="actions">
-        <button type="button" class="btn primary large" disabled={!playable} onclick={() => play()}><Icon name="play-fill" size={14} />Play</button>
-        <button type="button" class="btn large" disabled={!playable} onclick={() => play('', true)}><Icon name="shuffle" size={14} />Shuffle</button>
+        <button type="button" class="btn primary large" onclick={() => play()}><Icon name="play-fill" size={14} />Play</button>
+        <button type="button" class="btn large" onclick={() => play('', true)}><Icon name="shuffle" size={14} />Shuffle</button>
       </div>
     </div>
   </header>

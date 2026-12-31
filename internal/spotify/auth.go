@@ -91,6 +91,7 @@ type authenticator struct {
 	token      *Token
 	loaded     bool
 	needReauth bool
+	storeErr   error  // the keychain could not be read or written
 	session    uint64 // bumped by sign-in and sign-out so a late refresh cannot bring a token back
 	refreshing *refreshCall
 	login      *Login
@@ -119,10 +120,10 @@ func (a *authenticator) setClientID(ctx context.Context, id string) error {
 		return nil
 	}
 	a.clientID = id
+	a.needReauth = false
 	stale := a.token != nil && a.token.ClientID != id
 	if stale {
 		a.token = nil
-		a.needReauth = false
 		a.session++
 	}
 	login := a.login
@@ -155,6 +156,7 @@ func (a *authenticator) load(ctx context.Context) error {
 		a.mu.Unlock()
 		return nil
 	}
+	a.storeErr = err
 	if err != nil {
 		a.mu.Unlock()
 		return err
@@ -181,6 +183,7 @@ type authState struct {
 	clientID      string
 	hasToken      bool
 	needReauth    bool
+	storeErr      error
 	scope         string
 	refreshExpiry time.Time
 }
@@ -188,7 +191,7 @@ type authState struct {
 func (a *authenticator) state() authState {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s := authState{clientID: a.clientID, needReauth: a.needReauth}
+	s := authState{clientID: a.clientID, needReauth: a.needReauth, storeErr: a.storeErr}
 	if a.token != nil {
 		s.hasToken = true
 		s.scope = a.token.Scope
@@ -313,9 +316,9 @@ func (a *authenticator) runRefresh(call *refreshCall, old Token, session uint64)
 		call.token = t.AccessToken
 	case errors.Is(err, ErrReauthRequired):
 		// invalid_grant: expired, revoked or already replaced. Only a new
-		// sign-in helps, so the dead token is removed.
+		// sign-in helps, so the dead token is removed and the status says why.
 		a.token = nil
-		a.needReauth = false
+		a.needReauth = true
 		a.session++
 		drop = true
 		call.err = err
@@ -327,7 +330,7 @@ func (a *authenticator) runRefresh(call *refreshCall, old Token, session uint64)
 	a.mu.Unlock()
 
 	if save != nil {
-		if serr := a.store.Save(ctx, save); serr != nil {
+		if serr := a.save(ctx, save); serr != nil {
 			a.log.Warn("spotify: could not store the renewed token", "error", serr)
 		}
 	}
@@ -340,6 +343,15 @@ func (a *authenticator) runRefresh(call *refreshCall, old Token, session uint64)
 	if save != nil || drop {
 		a.changed()
 	}
+}
+
+// save stores the token and remembers whether that worked, for the status.
+func (a *authenticator) save(ctx context.Context, t *Token) error {
+	err := a.store.Save(ctx, t)
+	a.mu.Lock()
+	a.storeErr = err
+	a.mu.Unlock()
+	return err
 }
 
 // markRejected records that Spotify answered 401 twice, also with a fresh
@@ -667,7 +679,7 @@ func (a *authenticator) handleCallback(ctx context.Context, w http.ResponseWrite
 	a.needReauth = false
 	a.session++
 	a.mu.Unlock()
-	if err := a.store.Save(ectx, tok); err != nil {
+	if err := a.save(ectx, tok); err != nil {
 		// Signed in for this session; the user will have to sign in again
 		// next time, and the status says why.
 		a.log.Warn("spotify: could not store the token", "error", err)
@@ -721,6 +733,7 @@ func (a *authenticator) logout(ctx context.Context) error {
 	a.mu.Lock()
 	a.token = nil
 	a.needReauth = false
+	a.storeErr = nil
 	a.loaded = true
 	a.session++
 	login := a.login

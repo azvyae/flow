@@ -199,7 +199,7 @@ export interface ListQuery {
     "limit": number;
 
     /**
-     * title, artist, album, year, added, duration
+     * title, artist, album, year, added, duration, format
      */
     "sort": string;
     "desc": boolean;
@@ -256,6 +256,7 @@ export interface OutputFormat {
 export interface PlayRequest {
     /**
      * ContextID: "local:album:<n>", "local:artist:<n>", "local:playlist:<n>", "local:songs",
+     * "local:songs:<sort>:asc|desc" (all songs in that order),
      * or a Spotify URI (album, playlist, artist, track, "spotify:collection" for Liked Songs).
      */
     "contextId": string;

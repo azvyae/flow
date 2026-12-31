@@ -2,6 +2,7 @@
 // error states. Cached per library revision, so Back shows the page at once.
 //   const album = resource(() => `album:${id}`, () => api.library.album(id));
 //   album.value / album.error / album.loading / album.reload()
+import { untrack } from 'svelte';
 import { cached, library, remember } from './library.svelte';
 
 export function resource<T>(key: () => string, load: () => Promise<T>, shouldCache = () => true) {
@@ -10,23 +11,29 @@ export function resource<T>(key: () => string, load: () => Promise<T>, shouldCac
   let loading = $state(false);
   let attempt = $state(0);
   let previousAttempt = 0;
+  let shownKey: string | undefined;
+  // Derived, so that a key built from changing state loads again only when it differs.
+  const wanted = $derived(key());
 
   $effect(() => {
     const cache = shouldCache();
-    const id = cache ? `${key()}@${library.revision}` : key();
+    const id = cache ? `${wanted}@${library.revision}` : wanted;
     const refreshing = attempt !== previousAttempt;
     previousAttempt = attempt;
     const hit = cache && !refreshing ? cached<T>(id) : undefined;
     error = null;
+    const sameKey = shownKey === wanted;
+    shownKey = wanted;
     if (hit !== undefined) {
       value = hit;
       loading = false;
       return;
     }
-    value = undefined;
+    // After a library change the page stays up until its new data is here.
+    if (!sameKey) value = undefined;
     let stale = false;
     loading = true;
-    load()
+    untrack(load)
       .then((result) => {
         if (stale) return;
         value = cache ? remember(id, result) : result;

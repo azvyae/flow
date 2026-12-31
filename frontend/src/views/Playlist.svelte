@@ -11,14 +11,12 @@
   import { api } from '$lib/api';
   import { trackMenu } from '$lib/actions';
   import { formatCount, formatTotal } from '$lib/format';
-  import { canPlaySpotify } from '$lib/state/spotify.svelte';
   import { player } from '$lib/state/player.svelte';
   import { message, resource } from '$lib/state/resource.svelte';
   import { ui } from '$lib/state/ui.svelte';
   import { moved } from '$lib/virtual';
 
   let { id, fromSpotify = false }: { id: string; fromSpotify?: boolean } = $props();
-  const playable = $derived(!fromSpotify || canPlaySpotify());
 
   let offset = $state(0);
   const pageSize = 20;
@@ -28,7 +26,7 @@
   // By position, not by track: a playlist may hold the same track twice.
   const play = (index: number) => {
     const track = tracks[index];
-    if (!playable || !track?.playable) return;
+    if (!track?.playable) return;
     if (fromSpotify) player.play({ contextId: id, trackId: track.id });
     else player.play({ contextId: id, startIndex: index });
   };
@@ -65,10 +63,10 @@
       </p>
       {#if fromSpotify}<SpotifyLink href={data.externalUrl || undefined} />{/if}
       <div class="actions">
-        <button type="button" class="btn primary large" disabled={!playable || (fromSpotify ? data.trackCount === 0 : tracks.length === 0)} onclick={() => player.play({ contextId: id, shuffle: false })}>
+        <button type="button" class="btn primary large" disabled={(fromSpotify ? data.trackCount === 0 : tracks.length === 0)} onclick={() => player.play({ contextId: id, shuffle: false })}>
           <Icon name="play-fill" size={14} />Play
         </button>
-        <button type="button" class="btn large" disabled={!playable || (fromSpotify ? data.trackCount === 0 : tracks.length === 0)} onclick={() => player.play({ contextId: id, shuffle: true })}>
+        <button type="button" class="btn large" disabled={(fromSpotify ? data.trackCount === 0 : tracks.length === 0)} onclick={() => player.play({ contextId: id, shuffle: true })}>
           <Icon name="shuffle" size={14} />Shuffle
         </button>
       </div>

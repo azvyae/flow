@@ -345,7 +345,7 @@ So Swara asks the one interface that does check. "Start/Resume Playback ... only
 | Answer | Swara |
 |---|---|
 | 2xx | Premium is confirmed for this sign-in. From then on the socket starts whatever it can. |
-| 403 with `reason: PREMIUM_REQUIRED` | `ErrPremiumRequired`. Every playback command is refused from then on, also over the socket, until another account signs in. The status shows "Spotify playback needs Spotify Premium." |
+| 403 with `reason: PREMIUM_REQUIRED` | `ErrPremiumRequired`. Every playback command except pause is refused from then on, also over the socket, until another account signs in. The status shows "Spotify playback needs Spotify Premium." |
 | 403 without a reason | `ErrPlaybackRefused`. The documentation lists the causes: "the account is not Premium, the token is missing `user-modify-playback-state`, or that device does not accept commands". Swara checks the scope itself beforehand, so the interface should word this as "Spotify refused. This usually means the account is not Premium." |
 | 404 | The device is not the active one yet; Swara activates again and retries once, then `ErrNoActiveDevice`. |
 

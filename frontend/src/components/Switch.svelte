@@ -5,6 +5,7 @@
   The thumb travels on a live spring, so flipping it back mid-way keeps its speed.
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { createSpringValue, type SpringValue } from '$lib/motion/spring-value';
   import { ios } from '$lib/motion/ios';
 
@@ -22,9 +23,12 @@
   const travel = 14;
 
   $effect(() => {
-    value = createSpringValue(checked ? travel : 0, (x) => (thumb.style.transform = `translateX(${x}px)`), {
+    // Created once: depending on `checked` would replace the spring on every change.
+    const initial = untrack(() => (checked ? travel : 0));
+    value = createSpringValue(initial, (x) => (thumb.style.transform = `translateX(${x}px)`), {
       spring: ios.switchTravel,
     });
+    value.set(initial);
     return () => value?.stop();
   });
   $effect(() => {

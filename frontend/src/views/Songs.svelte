@@ -57,7 +57,9 @@
 
   function play(index: number) {
     const track = songs.get(index);
-    if (track) player.play({ contextId: 'local:songs', trackId: track.id });
+    // The queue follows the order on screen.
+    const order = sort.by === 'title' && !sort.desc ? '' : `:${sort.by}:${sort.desc ? 'desc' : 'asc'}`;
+    if (track) player.play({ contextId: `local:songs${order}`, trackId: track.id });
   }
 
   function openMenu(event: MouseEvent | KeyboardEvent, index: number) {

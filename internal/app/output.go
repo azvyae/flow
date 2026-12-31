@@ -98,7 +98,7 @@ func (s *OutputService) SetDevice(id string) error {
 		}
 	}
 	if err := s.settings.setOutputDevice(id); err != nil {
-		return err
+		return plain(err)
 	}
 	s.publish(true)
 	return nil

@@ -185,8 +185,19 @@ type SoloistStatus struct {
 	DeviceName string
 	// Err is why Soloist is not running, when it should be.
 	Err error
+	// InspectErr is what was wrong with the executable when it was last
+	// looked at, also while Soloist is not wanted.
+	InspectErr error
 	// Starts counts how many times the process has been started.
 	Starts int
+}
+
+// run numbers the live process, 0 when there is none.
+func (s SoloistStatus) run() int {
+	if s.Running {
+		return s.Starts
+	}
+	return 0
 }
 
 // ManagerConfig tunes the supervisor. The zero value is what Swara uses.
@@ -260,6 +271,7 @@ type Soloist struct {
 	found      bool
 	info       BinaryInfo
 	infoKey    string // path, size and time of the inspected file
+	inspectErr error
 	running    bool
 	endpoint   string
 	conn       *soloistConn
@@ -405,6 +417,7 @@ func (m *Soloist) Status() SoloistStatus {
 		Active:     m.active,
 		DeviceName: m.deviceName,
 		Err:        m.lastErr,
+		InspectErr: m.inspectErr,
 		Starts:     m.starts,
 	}
 }
@@ -637,7 +650,10 @@ type runOutcome struct {
 func (m *Soloist) inspect(ctx context.Context, path string) (BinaryInfo, error) {
 	resolved, err := FindSoloist(path)
 	if err != nil {
-		m.set(func() { m.resolved, m.found, m.info, m.infoKey = "", false, BinaryInfo{}, "" })
+		m.set(func() {
+			m.resolved, m.found, m.info, m.infoKey = "", false, BinaryInfo{}, ""
+			m.inspectErr = err
+		})
 		return BinaryInfo{}, err
 	}
 	key := resolved
@@ -656,7 +672,7 @@ func (m *Soloist) inspect(ctx context.Context, path string) (BinaryInfo, error) 
 	m.set(func() {
 		// An expired build is still Soloist; a file that does not answer
 		// --version is not.
-		m.resolved, m.info = resolved, info
+		m.resolved, m.info, m.inspectErr = resolved, info, err
 		m.found = err == nil || errors.Is(err, ErrSoloistExpired)
 		if err == nil {
 			m.infoKey = key

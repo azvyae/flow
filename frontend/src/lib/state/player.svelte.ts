@@ -1,7 +1,9 @@
 // What is playing. The backend owns the truth and sends it as events; this store holds the
 // last state and queue, and offers the transport calls with errors routed to the banner.
 import { api, type OutputDevice, type PlaybackState, type PlayRequest, type Queue, type RepeatMode } from '$lib/api';
+import { latest } from '$lib/latest';
 import { createPositionTicker } from '$lib/position';
+import { spotifyPlaybackProblem } from './spotify.svelte';
 import { ui } from './ui.svelte';
 
 const noDevice: OutputDevice = {
@@ -83,6 +85,10 @@ class Player {
   }
 
   play(request: Partial<PlayRequest>) {
+    if (request.contextId?.startsWith('spotify:')) {
+      const problem = spotifyPlaybackProblem();
+      if (problem) return ui.report(problem);
+    }
     this.run(() =>
       api.player.play({ contextId: '', trackId: '', trackIds: [], startIndex: 0, shuffle: null, ...request }),
     );
@@ -91,9 +97,22 @@ class Player {
   resume = () => this.run(() => api.player.resume());
   next = () => this.run(() => api.player.next());
   previous = () => this.run(() => api.player.previous());
-  seek = (positionMs: number) => this.run(() => api.player.seek(Math.round(positionMs)));
-  setVolume = (volume: number) => this.run(() => api.player.setVolume(Math.max(0, Math.min(1, volume))));
-  nudgeVolume = (step: number) => this.setVolume(Math.round((this.state.volume + step) * 20) / 20);
+  private sendSeek = latest((positionMs: number) => api.player.seek(positionMs));
+  private sendVolume = latest((volume: number) => api.player.setVolume(volume));
+  /** the volume asked for and not confirmed yet, so quick key presses add up */
+  private wantedVolume: number | null = null;
+  seek = (positionMs: number) => this.run(() => this.sendSeek(Math.round(positionMs)));
+  setVolume = (volume: number) => {
+    const wanted = Math.max(0, Math.min(1, volume));
+    this.wantedVolume = wanted;
+    this.run(() =>
+      this.sendVolume(wanted).finally(() => {
+        if (this.wantedVolume === wanted) this.wantedVolume = null;
+      }),
+    );
+  };
+  nudgeVolume = (step: number) =>
+    this.setVolume(Math.round(((this.wantedVolume ?? this.state.volume) + step) * 20) / 20);
   toggleMute = () => this.run(() => api.player.setMuted(!this.state.muted));
   toggleShuffle = () => this.run(() => api.player.setShuffle(!this.state.shuffle));
   cycleRepeat = () => {
@@ -116,11 +135,28 @@ class Player {
 export const player = new Player();
 
 export async function loadPlayer(): Promise<void> {
-  api.events.on('player:state', (s) => player.setState(s));
-  api.events.on('player:queue', (q) => (player.queue = q));
-  api.events.on('output:changed', (d) => (player.devices = d));
-  const [state, queue, devices] = await Promise.all([api.player.state(), api.player.queue(), api.output.devices()]);
-  player.setState(state);
-  player.queue = queue;
-  player.devices = devices;
+  // An event that arrives while the first answers are on their way is newer than they are.
+  const seen = { state: false, queue: false, devices: false };
+  api.events.on('player:state', (s) => {
+    seen.state = true;
+    player.setState(s);
+  });
+  api.events.on('player:queue', (q) => {
+    seen.queue = true;
+    player.queue = q;
+  });
+  api.events.on('output:changed', (d) => {
+    seen.devices = true;
+    player.devices = d;
+  });
+  // Not waited for: a sound system that does not answer must not hold up the rest.
+  api.output
+    .devices()
+    .then((devices) => {
+      if (!seen.devices) player.devices = devices;
+    })
+    .catch((error) => ui.report(error));
+  const [state, queue] = await Promise.all([api.player.state(), api.player.queue()]);
+  if (!seen.state) player.setState(state);
+  if (!seen.queue) player.queue = queue;
 }

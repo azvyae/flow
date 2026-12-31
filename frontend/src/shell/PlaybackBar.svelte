@@ -128,7 +128,7 @@
             <span class="now-title truncate" title={track.title}>
               {track.title}{#if track.explicit}<span class="tag" title="Explicit">E</span>{/if}
             </span>
-            <span class="now-artist truncate">{joinArtists(track.artists)} — {track.album.title}</span>
+            <span class="now-artist truncate" title="{joinArtists(track.artists)}{track.album.title ? ` — ${track.album.title}` : ''}">{joinArtists(track.artists)}{track.album.title ? ` — ${track.album.title}` : ''}</span>
           </span>
         </button>
         {#if track.source === 'spotify'}<SpotifyLink href={track.externalUrl || undefined} compact />{/if}

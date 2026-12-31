@@ -40,7 +40,7 @@ static OSStatus get_array(AudioObjectID id, AudioObjectPropertyAddress addr, voi
 			return err;
 		void *data = malloc(*size);
 		if (!data)
-			return memFullErr;
+			return kAudio_MemFullError;
 		err = AudioObjectGetPropertyData(id, &addr, 0, NULL, size, data);
 		if (!err) {
 			*out = data;
@@ -217,7 +217,7 @@ struct ca_monitor {
 	struct ca_listener *listeners;
 };
 
-static OSStatus listen(struct ca_monitor *m, AudioObjectID object, AudioObjectPropertyAddress addr) {
+static OSStatus add_listener(struct ca_monitor *m, AudioObjectID object, AudioObjectPropertyAddress addr) {
 	for (struct ca_listener *l = m->listeners; l; l = l->next) {
 		if (l->object == object && !memcmp(&l->address, &addr, sizeof(addr))) {
 			l->refs++;
@@ -226,7 +226,7 @@ static OSStatus listen(struct ca_monitor *m, AudioObjectID object, AudioObjectPr
 	}
 	struct ca_listener *l = malloc(sizeof(*l));
 	if (!l)
-		return memFullErr;
+		return kAudio_MemFullError;
 	OSStatus err = AudioObjectAddPropertyListenerBlock(object, &addr, m->queue, m->changed);
 	if (err) {
 		free(l);
@@ -253,7 +253,7 @@ static void unlisten(struct ca_monitor *m, AudioObjectID object, AudioObjectProp
 
 struct ca_monitor *ca_monitor_open(int fd, OSStatus *status) {
 	struct ca_monitor *m = calloc(1, sizeof(*m));
-	*status = memFullErr;
+	*status = kAudio_MemFullError;
 	if (!m)
 		return NULL;
 	int flags = fcntl(fd, F_GETFL);
@@ -280,9 +280,9 @@ struct ca_monitor *ca_monitor_open(int fd, OSStatus *status) {
 	});
 	m->disable = Block_copy(^{ writer = -1; });
 	if (m->changed && m->disable) {
-		*status = listen(m, SYS, property(kAudioHardwarePropertyDevices, GLOBAL, MAIN));
+		*status = add_listener(m, SYS, property(kAudioHardwarePropertyDevices, GLOBAL, MAIN));
 		if (!*status)
-			*status = listen(m, SYS, property(kAudioHardwarePropertyDefaultOutputDevice, GLOBAL, MAIN));
+			*status = add_listener(m, SYS, property(kAudioHardwarePropertyDefaultOutputDevice, GLOBAL, MAIN));
 		if (!*status)
 			return m;
 	}
@@ -377,7 +377,7 @@ static OSStatus set_rate(AudioDeviceID id, double rate) {
 	if (err)
 		return err;
 	// Certain external DACs complete a clock change asynchronously.
-	for (unsigned i = 0; i < 50; i++) {
+	for (unsigned i = 0; i < 200; i++) {
 		if (ca_rate(id) == rate)
 			return noErr;
 		usleep(5000);
@@ -385,14 +385,24 @@ static OSStatus set_rate(AudioDeviceID id, double rate) {
 	return kAudioHardwareIllegalOperationError;
 }
 
+// A physical format's mixability decides whether IOProcs see integers or
+// float32, and the HAL can report it later than the rest of the format.
+static bool format_applied(AudioStreamID id, UInt32 selector, AudioStreamBasicDescription format) {
+	AudioStreamBasicDescription now = stream_format(id, selector);
+	return same_format(now, format) &&
+	       (selector != kAudioStreamPropertyPhysicalFormat ||
+	        !((now.mFormatFlags ^ format.mFormatFlags) & kAudioFormatFlagIsNonMixable));
+}
+
 static OSStatus set_format(AudioStreamID id, UInt32 selector, AudioStreamBasicDescription format) {
-	if (same_format(stream_format(id, selector), format))
+	if (format_applied(id, selector, format))
 		return noErr;
 	OSStatus err = set(id, property(selector, GLOBAL, MAIN), &format, sizeof(format));
 	if (err)
 		return err;
-	for (unsigned i = 0; i < 50; i++) {
-		if (same_format(stream_format(id, selector), format))
+	unsigned tries = selector == kAudioStreamPropertyPhysicalFormat ? 200 : 50;
+	for (unsigned i = 0; i < tries; i++) {
+		if (format_applied(id, selector, format))
 			return noErr;
 		usleep(5000);
 	}
@@ -465,7 +475,10 @@ static OSStatus open_exclusive(struct ca_stream *s, const struct ca_config *cfg,
 
 	*op = "find a native PCM format that preserves the source";
 	AudioStreamBasicDescription physical = stream_format(s->direct_stream, kAudioStreamPropertyPhysicalFormat);
-	if (!holds(physical, cfg)) {
+	AudioStreamBasicDescription virtual = stream_format(s->direct_stream, kAudioStreamPropertyVirtualFormat);
+	if (!holds(physical, cfg) || !same_format(virtual, physical)) {
+		// Only a non-mixable physical format gives IOProcs the device's own
+		// integers. With a mixable one the HAL insists on float32.
 		size_t count;
 		AudioStreamRangedDescription *formats = physical_formats(s->direct_stream, &count);
 		AudioStreamBasicDescription best = {0};
@@ -474,21 +487,35 @@ static OSStatus open_exclusive(struct ca_stream *s, const struct ca_config *cfg,
 			if (cfg->rate < formats[i].mSampleRateRange.mMinimum || cfg->rate > formats[i].mSampleRateRange.mMaximum)
 				continue;
 			candidate.mSampleRate = cfg->rate;
-			if (holds(candidate, cfg) && (!best.mFormatID || candidate.mBitsPerChannel < best.mBitsPerChannel))
+			if (!holds(candidate, cfg))
+				continue;
+			UInt32 direct = candidate.mFormatFlags & kAudioFormatFlagIsNonMixable;
+			UInt32 best_direct = best.mFormatFlags & kAudioFormatFlagIsNonMixable;
+			if (!best.mFormatID || direct > best_direct ||
+			    (direct == best_direct && candidate.mBitsPerChannel < best.mBitsPerChannel))
 				best = candidate;
 		}
 		free(formats);
-		if (!best.mFormatID)
+		if (!holds(physical, cfg) && !best.mFormatID)
 			return kAudioHardwareUnsupportedOperationError;
-		*op = "apply the native PCM format";
-		s->restore_physical = s->restore_virtual = true;
-		if ((err = set_format(s->direct_stream, kAudioStreamPropertyPhysicalFormat, best)))
-			return err;
-		physical = stream_format(s->direct_stream, kAudioStreamPropertyPhysicalFormat);
+		if (!holds(physical, cfg) || (best.mFormatFlags & kAudioFormatFlagIsNonMixable)) {
+			*op = "apply the native PCM format";
+			s->restore_physical = s->restore_virtual = true;
+			if ((err = set_format(s->direct_stream, kAudioStreamPropertyPhysicalFormat, best)))
+				return err;
+			physical = stream_format(s->direct_stream, kAudioStreamPropertyPhysicalFormat);
+		}
 	}
 
 	*op = "bypass conversion between the HAL and device";
-	AudioStreamBasicDescription virtual = stream_format(s->direct_stream, kAudioStreamPropertyVirtualFormat);
+	virtual = stream_format(s->direct_stream, kAudioStreamPropertyVirtualFormat);
+	// The virtual format follows a non-mixable physical one by itself, but
+	// not always at once.
+	for (unsigned i = 0; i < 200 && (physical.mFormatFlags & kAudioFormatFlagIsNonMixable) &&
+	                     !same_format(virtual, physical); i++) {
+		usleep(5000);
+		virtual = stream_format(s->direct_stream, kAudioStreamPropertyVirtualFormat);
+	}
 	if (!same_format(virtual, physical)) {
 		s->restore_virtual = true;
 		// NonMixable describes a physical stream and need not be accepted as
@@ -586,7 +613,7 @@ static OSStatus set_channel_map(struct ca_stream *s, UInt32 channels) {
 		return noErr;
 	SInt32 *map = malloc(sizeof(*map) * dst);
 	if (!map)
-		return memFullErr;
+		return kAudio_MemFullError;
 	for (UInt32 i = 0; i < dst; i++)
 		map[i] = -1;
 	map[stereo[0] - 1] = 0;
@@ -652,7 +679,7 @@ static OSStatus open_shared(struct ca_stream *s, const struct ca_config *cfg, co
 	*op = "allocate the HAL callback buffer";
 	s->scratch = calloc(max_frames, graph.mBytesPerFrame);
 	if (!s->scratch)
-		return memFullErr;
+		return kAudio_MemFullError;
 	s->scratch_frames = max_frames;
 	*op = "initialize the HAL output unit";
 	if ((err = set_callback(s->hal, shared_render, s)))
@@ -668,6 +695,8 @@ static const UInt32 device_output[] = {kAudioDevicePropertyStreams, kAudioDevice
 	kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute, kAudioDevicePropertyDataSource,
 	kAudioDevicePropertyLatency,
 };
+// Many USB devices have a volume per channel and no main one.
+static const UInt32 channel_output[] = {kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute};
 static const UInt32 stream_global[] = {
 	kAudioStreamPropertyPhysicalFormat, kAudioStreamPropertyVirtualFormat, kAudioStreamPropertyLatency,
 };
@@ -678,7 +707,7 @@ static void watch_properties(struct ca_stream *s, bool add) {
 		AudioObjectPropertyAddress addr = property(selectors[n], scope, element); \
 		if (add) { \
 			if (AudioObjectHasProperty(object, &addr)) \
-				listen(s->monitor, object, addr); \
+				add_listener(s->monitor, object, addr); \
 		} else { \
 			unlisten(s->monitor, object, addr); \
 		} \
@@ -686,6 +715,8 @@ static void watch_properties(struct ca_stream *s, bool add) {
 } while (0)
 	WATCH(s->device, device_global, GLOBAL, MAIN);
 	WATCH(s->device, device_output, OUTPUT, MAIN);
+	for (UInt32 channel = 1; channel <= s->rt.channels; channel++)
+		WATCH(s->device, channel_output, OUTPUT, channel);
 	for (size_t i = 0; i < s->stream_count; i++)
 		WATCH(s->streams[i], stream_global, GLOBAL, MAIN);
 #undef WATCH
@@ -695,7 +726,7 @@ static void watch_properties(struct ca_stream *s, bool add) {
 struct ca_stream *ca_open(AudioDeviceID id, const struct ca_config *cfg, struct ca_monitor *monitor,
                           int exclusive, const char **op, OSStatus *status, OSStatus *cleanup) {
 	*op = "allocate a stream";
-	*status = memFullErr;
+	*status = kAudio_MemFullError;
 	*cleanup = noErr;
 	struct ca_stream *s = calloc(1, sizeof(*s));
 	if (!s)
@@ -778,11 +809,6 @@ OSStatus ca_close(struct ca_stream *s, int *quiesced) {
 		if (err)
 			*quiesced = 0;
 	}
-	// Keep the callback's state alive if Core Audio did not detach it.
-	if (!*quiesced)
-		return first;
-	if (s->converter)
-		save_error(&first, AudioComponentInstanceDispose(s->converter));
 	if (s->hog && hog_owner(s->device) == getpid()) {
 		if (s->restore_rate)
 			save_error(&first, set_rate(s->device, s->old_rate));
@@ -793,20 +819,29 @@ OSStatus ca_close(struct ca_stream *s, int *quiesced) {
 		pid_t release = -1;
 		save_error(&first, set(s->device, property(kAudioDevicePropertyHogMode, GLOBAL, MAIN), &release, sizeof(release)));
 	}
+	// Keep the callback's state alive if Core Audio did not detach it. The
+	// device itself was given back above in any case.
+	if (!*quiesced)
+		return first;
+	if (s->converter)
+		save_error(&first, AudioComponentInstanceDispose(s->converter));
 	free(s->scratch);
 	free(s->streams);
 	free(s);
 	return first;
 }
 
+int ca_is_exclusive(const struct ca_stream *s) { return s->hog; }
 void ca_gain(struct ca_stream *s, double gain) { swara_rt_set_gain(&s->rt, gain); }
 int64_t ca_delay(struct ca_stream *s) { return s->started ? pending_frames(s) : s->stopped_delay; }
 
 static int nonunity(AudioDeviceID id, UInt32 channel) {
 	UInt32 mute = 0;
-	Float32 volume = 1;
+	Float32 volume = 1, decibels = 0;
 	return (!get(id, property(kAudioDevicePropertyMute, OUTPUT, channel), &mute, sizeof(mute)) && mute) ||
-	       (!get(id, property(kAudioDevicePropertyVolumeScalar, OUTPUT, channel), &volume, sizeof(volume)) && volume != 1.0f);
+	       (!get(id, property(kAudioDevicePropertyVolumeScalar, OUTPUT, channel), &volume, sizeof(volume)) && volume != 1.0f) ||
+	       // The top of the slider amplifies on some devices.
+	       (!get(id, property(kAudioDevicePropertyVolumeDecibels, OUTPUT, channel), &decibels, sizeof(decibels)) && decibels > 0.01f);
 }
 
 void ca_facts(struct ca_stream *s, struct ca_facts *f) {

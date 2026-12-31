@@ -62,6 +62,7 @@ type Service struct {
 	user         *core.SpotifyUser
 	userErr      error
 	fetchingUser bool
+	account      int // bumped when the profile is forgotten, so a late answer is dropped
 	last         core.SpotifyStatus
 	published    bool
 	subs         map[*statusSub]struct{}
@@ -171,7 +172,7 @@ func (s *Service) Configure(ctx context.Context, cfg core.SpotifyConfig) core.Sp
 	s.opts.DeviceName = cfg.DeviceName
 	opts := s.opts
 	if clientChanged {
-		s.user, s.userErr = nil, nil
+		s.forgetUserLocked()
 	}
 	s.mu.Unlock()
 
@@ -237,11 +238,16 @@ func (s *Service) reconcile() {
 func (s *Service) authChanged() {
 	if !s.auth.state().hasToken {
 		s.mu.Lock()
-		s.user, s.userErr = nil, nil
+		s.forgetUserLocked()
 		s.mu.Unlock()
 	}
 	s.reconcile()
 	s.publish()
+}
+
+func (s *Service) forgetUserLocked() {
+	s.user, s.userErr, s.fetchingUser = nil, nil, false
+	s.account++
 }
 
 // fetchUser reads the profile once per sign-in, in the background.
@@ -252,12 +258,17 @@ func (s *Service) fetchUser() {
 		return
 	}
 	s.fetchingUser = true
+	account := s.account
 	s.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		u, err := s.api.Me(ctx)
 		s.mu.Lock()
+		if s.account != account {
+			s.mu.Unlock()
+			return
+		}
 		s.fetchingUser = false
 		if err == nil {
 			s.user, s.userErr = &u, nil
@@ -309,7 +320,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.api.reset()
 	s.player.forgetAccount()
 	s.mu.Lock()
-	s.user, s.userErr = nil, nil
+	s.forgetUserLocked()
 	s.mu.Unlock()
 	if serr := s.soloist.Stop(ctx); err == nil {
 		err = serr
@@ -326,7 +337,10 @@ func (s *Service) SetupSoloistAPIKey(ctx context.Context, key string) error {
 
 // RetrySoloist starts Soloist again after it gave up or after the user
 // replaced an expired build.
-func (s *Service) RetrySoloist() { s.soloist.Restart() }
+func (s *Service) RetrySoloist() {
+	s.soloist.Restart()
+	s.reconcile() // also asks for the profile again when that had failed
+}
 
 // Close stops Soloist and its process group, ends any sign-in and closes
 // the notification channels.
@@ -358,7 +372,7 @@ type StatusDetail struct {
 	// approved) and has to be repeated; zero when not signed in.
 	RefreshExpiresAt time.Time
 	// ErrorCode names the problem in Status().Error for the interface:
-	// "", reauth_required, invalid_client, not_allowlisted, quota_exceeded,
+	// "", keychain, reauth_required, invalid_client, not_allowlisted, quota_exceeded,
 	// premium_required, soloist_not_found, soloist_expired, soloist_failed.
 	ErrorCode string
 	// Soloist is the supervisor's own snapshot.
@@ -430,6 +444,17 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 		st.DeviceName = Options{DeviceName: cfg.DeviceName}.deviceName()
 	}
 
+	// The Personal tier leaves the subscription out of the profile. What the
+	// first playback showed fills the gap.
+	if user != nil && user.Product == "" {
+		switch premium {
+		case PremiumVerified:
+			user.Product = "premium"
+		case PremiumMissing:
+			user.Product = "free"
+		}
+	}
+
 	// One sentence for the interface: the first problem that stops the user,
 	// in the order they would have to fix them.
 	var rl *RateLimitError
@@ -454,6 +479,14 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 		code, st.Error = "soloist_failed", soloistFailure(so.Err)
 	case !so.Found && so.Err != nil && errors.Is(so.Err, ErrSoloistInvalid):
 		code, st.Error = "soloist_failed", soloistFailure(so.Err)
+	case errors.Is(so.InspectErr, ErrSoloistExpired):
+		code, st.Error = "soloist_expired", "This Soloist build has expired (builds work for 90 days). Download the current build from Spotify and replace the file."
+	case errors.Is(so.InspectErr, ErrSoloistInvalid):
+		code, st.Error = "soloist_failed", soloistFailure(so.InspectErr)
+	case a.storeErr != nil && a.hasToken:
+		code, st.Error = "keychain", "Swara could not save your Spotify sign-in in the system keychain, so you will have to sign in again next time."
+	case a.storeErr != nil:
+		code, st.Error = "keychain", "Swara could not read your Spotify sign-in from the system keychain. Unlock the keychain and restart Swara, or sign in again."
 	}
 	return st, code
 }

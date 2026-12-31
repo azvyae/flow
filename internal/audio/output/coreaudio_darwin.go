@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/azvyae/swara/internal/audio/ring"
@@ -294,6 +295,11 @@ type coreAudioStream struct {
 	info     Info
 	denied   string
 	finished bool // a terminal event was queued
+
+	// macOS makes another device the default while this process hogs the
+	// default one. That stand-in is not a choice of the user to follow.
+	opened  time.Time
+	standIn C.AudioDeviceID
 }
 
 func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
@@ -351,6 +357,9 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 		}
 		if openErr != nil {
 			s.denied = openErr.Error()
+			if cfg.DeviceID == "" {
+				caAwaitDefault(id)
+			}
 		}
 	} else if cfg.Exclusive {
 		s.denied = "another Swara stream is using the device"
@@ -370,9 +379,34 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 	if facts.alive == 0 {
 		return nil, errors.Join(fmt.Errorf("%w: Core Audio output %q was removed", ErrDeviceNotFound, uid), s.closeNative())
 	}
-	s.info = s.makeInfo(C.ca_default(), &facts)
+	s.opened = time.Now()
+	s.info = s.makeInfo(s.effectiveDefault(C.ca_default()), &facts)
 	b.streams[s] = struct{}{}
 	return s, nil
+}
+
+// caAwaitDefault gives macOS a moment to make id the default output again
+// after its hog mode ended, so that the next Open does not take the stand-in.
+func caAwaitDefault(id C.AudioDeviceID) {
+	for i := 0; i < 50 && C.ca_default() != id; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// effectiveDefault is the default output as the user chose it: the stand-in
+// that macOS picks when an exclusive stream takes the default device counts
+// as that device.
+func (s *coreAudioStream) effectiveDefault(def C.AudioDeviceID) C.AudioDeviceID {
+	if s.cfg.DeviceID != "" || def == 0 || def == s.id || C.ca_is_exclusive(s.native) == 0 {
+		return def
+	}
+	if s.standIn == 0 && time.Since(s.opened) < 2*time.Second {
+		s.standIn = def
+	}
+	if def == s.standIn {
+		return s.id
+	}
+	return def
 }
 
 func (s *coreAudioStream) openNative(cfg *C.struct_ca_config, exclusive bool) (error, error) {
@@ -467,7 +501,11 @@ func (s *coreAudioStream) Close() error {
 	}
 	delete(s.backend.streams, s)
 	close(s.events)
-	return s.closeNative()
+	err := s.closeNative()
+	if s.standIn != 0 && C.ca_is_output(s.id) != 0 {
+		caAwaitDefault(s.id)
+	}
+	return err
 }
 
 func (s *coreAudioStream) Info() Info {
@@ -500,6 +538,7 @@ func (s *coreAudioStream) refresh(def C.AudioDeviceID) {
 	if s.finished {
 		return
 	}
+	def = s.effectiveDefault(def)
 	if s.cfg.DeviceID == "" && def != 0 && def != s.id {
 		s.notify(Event{Kind: Reopen})
 		return

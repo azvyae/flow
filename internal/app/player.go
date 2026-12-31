@@ -19,6 +19,7 @@ import (
 type playerLibrary interface {
 	TracksByID(context.Context, []string) ([]core.Track, error)
 	ContextTracks(context.Context, string) ([]core.Track, error)
+	Tracks(context.Context, core.ListQuery) (core.TrackPage, error)
 	TrackPath(context.Context, string) (string, error)
 }
 
@@ -79,6 +80,8 @@ type PlayerService struct {
 	localState core.PlaybackState
 
 	remoteMayPlay bool
+	remoteRun     int  // the Soloist process remoteMayPlay is about
+	remoteQuieted bool // paused by Swara, but Soloist still reports the old status
 	remoteMuted   bool
 	remoteVolume  float64
 	remoteError   string
@@ -250,10 +253,7 @@ func (p *PlayerService) command(action string, fn func() error) error {
 	if err := p.ctx.Err(); err != nil {
 		return fmt.Errorf("%s: %w", action, err)
 	}
-	if err := fn(); err != nil {
-		return fmt.Errorf("%s: %w", action, err)
-	}
-	return nil
+	return plain(fn())
 }
 
 // Play starts an explicit track list or a library context.
@@ -322,7 +322,7 @@ func (p *PlayerService) resume() error {
 	switch p.source {
 	case core.SourceSpotify:
 		return p.spotifyCommand(func(ctx context.Context) error {
-			p.remoteMayPlay = true
+			p.expectSpotify()
 			return p.remote.Resume(ctx)
 		})
 	case core.SourceLocal:
@@ -364,7 +364,7 @@ func (p *PlayerService) Next() error {
 			return p.spotifyCommand(p.remote.Next)
 		}
 		if i := p.localQueue.next(p.localState.Repeat, false); i >= 0 {
-			return p.selectLocal(i, playingStatus(p.local.State()))
+			return p.selectPlayable(i, 1, playingStatus(p.local.State()))
 		}
 		return nil
 	})
@@ -380,7 +380,7 @@ func (p *PlayerService) Previous() error {
 			if i > 0 && p.local.Position().Position <= 3*time.Second {
 				i--
 			}
-			return p.selectLocal(i, playingStatus(p.local.State()))
+			return p.selectPlayable(i, -1, playingStatus(p.local.State()))
 		}
 		return nil
 	})

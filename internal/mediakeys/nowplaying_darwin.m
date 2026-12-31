@@ -95,6 +95,8 @@ static void loadArtwork(NSString *key, BOOL isFile) {
 }
 
 void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
+	// Go's threads have no autorelease pool of their own.
+	@autoreleasepool {
 	// Everything is copied here: the strings belong to Go and are freed when
 	// this function returns.
 	BOOL hasTrack = src->hasTrack != 0;
@@ -162,6 +164,7 @@ void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
 			}
 		}
 	});
+	}
 }
 
 void swaraNowPlayingStop(void) {

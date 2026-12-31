@@ -80,21 +80,21 @@ func (s *SpotifyService) Login() error {
 	if s.open == nil {
 		return errors.New("spotify: browser opener is unavailable")
 	}
-	return s.s.Login(s.ctx, s.open)
+	return plain(s.s.Login(s.ctx, s.open))
 }
 
 // Logout disconnects the Spotify account and stops Soloist.
 func (s *SpotifyService) Logout() error {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	return s.s.Logout(s.ctx)
+	return plain(s.s.Logout(s.ctx))
 }
 
 // SetupSoloistAPIKey passes the user's API key to Soloist for setup.
 func (s *SpotifyService) SetupSoloistAPIKey(key string) error {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	return s.s.SetupSoloistAPIKey(s.ctx, key)
+	return plain(s.s.SetupSoloistAPIKey(s.ctx, key))
 }
 
 // RetrySoloist asks the Soloist supervisor to retry the configured binary.
@@ -106,35 +106,42 @@ func (s *SpotifyService) RetrySoloist() {
 
 // Search finds matches on Spotify.
 func (s *SpotifyService) Search(query string, limit int) (core.SearchResults, error) {
-	return s.s.API().Search(s.ctx, query, limit)
+	v, err := s.s.API().Search(s.ctx, query, limit)
+	return v, plain(err)
 }
 
 // SavedAlbums lists a page of the user's saved Spotify albums.
 func (s *SpotifyService) SavedAlbums(offset, limit int) (core.AlbumPage, error) {
-	return s.s.API().SavedAlbums(s.ctx, offset, limit)
+	v, err := s.s.API().SavedAlbums(s.ctx, offset, limit)
+	return v, plain(err)
 }
 
 // SavedTracks lists a page of the user's liked Spotify tracks.
 func (s *SpotifyService) SavedTracks(offset, limit int) (core.TrackPage, error) {
-	return s.s.API().SavedTracks(s.ctx, offset, limit)
+	v, err := s.s.API().SavedTracks(s.ctx, offset, limit)
+	return v, plain(err)
 }
 
 // Playlists lists a page of the user's Spotify playlists.
 func (s *SpotifyService) Playlists(offset, limit int) (core.PlaylistPage, error) {
-	return s.s.API().Playlists(s.ctx, offset, limit)
+	v, err := s.s.API().Playlists(s.ctx, offset, limit)
+	return v, plain(err)
 }
 
 // Playlist returns a Spotify playlist with a page of its tracks.
 func (s *SpotifyService) Playlist(id string, offset, limit int) (core.Playlist, error) {
-	return s.s.API().Playlist(s.ctx, id, offset, limit)
+	v, err := s.s.API().Playlist(s.ctx, id, offset, limit)
+	return v, plain(err)
 }
 
 // Album returns a Spotify album and its tracks.
 func (s *SpotifyService) Album(id string) (core.Album, error) {
-	return s.s.API().Album(s.ctx, id)
+	v, err := s.s.API().Album(s.ctx, id)
+	return v, plain(err)
 }
 
 // Artist returns a Spotify artist and their albums.
 func (s *SpotifyService) Artist(id string) (core.Artist, error) {
-	return s.s.API().Artist(s.ctx, id)
+	v, err := s.s.API().Artist(s.ctx, id)
+	return v, plain(err)
 }

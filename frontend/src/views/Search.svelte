@@ -14,7 +14,7 @@
   import { trackMenu } from '$lib/actions';
   import { formatCount } from '$lib/format';
   import { musicDetail } from '$lib/router';
-  import { canPlaySpotify, spotify } from '$lib/state/spotify.svelte';
+  import { spotify } from '$lib/state/spotify.svelte';
   import { player } from '$lib/state/player.svelte';
   import { message, resource } from '$lib/state/resource.svelte';
   import { router } from '$lib/state/router.svelte';
@@ -36,7 +36,7 @@
     const track = data.tracks[index];
     if (!track.playable) return;
     if (track.source === 'spotify') {
-      if (canPlaySpotify()) player.play({ contextId: track.id });
+      player.play({ contextId: track.id });
     } else {
       player.play({ trackIds: data.tracks.map((item) => item.id), startIndex: index });
     }
@@ -67,8 +67,8 @@
           <button type="button" onclick={() => router.go(musicDetail('artist', artist.id))}>
             <Artwork url={artist.artworkUrl} size={36} shape="circle" glyph="user" source={artist.source} />
             <span class="text">
-              <span class="name truncate">{artist.name}</span>
-              <span class="detail">{formatCount(artist.albumCount, 'album')}</span>
+              <span class="name truncate" title={artist.name}>{artist.name}</span>
+              {#if artist.source !== 'spotify'}<span class="detail">{formatCount(artist.albumCount, 'album')}</span>{/if}
             </span>
           </button>
         </li>
@@ -83,7 +83,7 @@
           <button type="button" onclick={() => router.go(musicDetail('playlist', playlist.id))}>
             <Artwork url={playlist.artworkUrl} size={36} glyph="playlist" source={playlist.source} />
             <span class="text">
-              <span class="name truncate">{playlist.name}</span>
+              <span class="name truncate" title={playlist.name}>{playlist.name}</span>
               <span class="detail">{formatCount(playlist.trackCount, 'song')}</span>
             </span>
           </button>

@@ -1,6 +1,6 @@
 // Playback position without polling. The backend sends (positionMs, positionAt) only when
 // something changes; between those moments the position is worked out from the clock.
-// One frame loop serves every subscriber and runs only while a track is playing and the
+// One loop serves every subscriber and runs only while a track is playing and the
 // window is visible. Tested in position.test.ts.
 import type { PlaybackState } from './api/types';
 
@@ -33,8 +33,10 @@ export interface TickerEnv {
 
 export const browserEnv: TickerEnv = {
   now: () => Date.now(),
-  requestFrame: (callback) => requestAnimationFrame(callback),
-  cancelFrame: (handle) => cancelAnimationFrame(handle),
+  // Ten steps a second: the bar moves a few pixels per second, and a repaint at every
+  // refresh of a 100 Hz screen cost more CPU than decoding the music.
+  requestFrame: (callback) => window.setTimeout(callback, 100),
+  cancelFrame: (handle) => window.clearTimeout(handle),
   isVisible: () => document.visibilityState === 'visible',
   onVisibilityChange(callback) {
     document.addEventListener('visibilitychange', callback);
@@ -45,11 +47,11 @@ export const browserEnv: TickerEnv = {
 export interface PositionTicker {
   /** Give it every new playback state. */
   setState(state: PositionState | null): void;
-  /** `listener(positionMs)` runs once now, then on every frame while playing and visible. */
+  /** `listener(positionMs)` runs once now, then on every step while playing and visible. */
   subscribe(listener: (positionMs: number) => void): () => void;
   /** The position right now. */
   current(): number;
-  /** True while a frame is scheduled. */
+  /** True while a step is scheduled. */
   readonly running: boolean;
 }
 

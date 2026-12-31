@@ -1118,3 +1118,17 @@ func TestNothingFromSpotifyIsWrittenToDisk(t *testing.T) {
 		t.Errorf("files appeared in the configuration folder: %v", entries)
 	}
 }
+
+func TestAnswersOfAnOldAccountAreNotKept(t *testing.T) {
+	f := newFakeWeb(t, "access-1")
+	f.mux.HandleFunc("/v1/me", func(w http.ResponseWriter, _ *http.Request) {
+		f.client.reset() // the user signs out while the request is on its way
+		writeJSON(w, http.StatusOK, map[string]any{"id": "user1"})
+	})
+	if _, err := f.client.Me(testContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.client.cache.len(); n != 0 {
+		t.Fatalf("%d answers of the old account were kept", n)
+	}
+}

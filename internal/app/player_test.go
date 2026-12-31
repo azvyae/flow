@@ -63,6 +63,14 @@ func (l playerTestLibrary) ContextTracks(ctx context.Context, _ string) ([]core.
 	return tracks, nil
 }
 
+func (l playerTestLibrary) Tracks(ctx context.Context, q core.ListQuery) (core.TrackPage, error) {
+	tracks, err := l.ContextTracks(ctx, "")
+	if q.Desc {
+		slices.Reverse(tracks)
+	}
+	return core.TrackPage{Items: tracks[min(q.Offset, len(tracks)):], Total: len(tracks), Offset: q.Offset}, err
+}
+
 func (l playerTestLibrary) TrackPath(_ context.Context, id string) (string, error) {
 	if path := l.paths[id]; path != "" {
 		return path, nil
@@ -280,6 +288,7 @@ type playerTestSpotify struct {
 	playing   bool
 	loggedOut bool
 	pauseErr  error
+	gone      bool // the Soloist process has ended
 	calls     []string
 	queue     []string
 	volume    float64
@@ -291,7 +300,10 @@ func (r *playerTestSpotify) Queue() core.Queue {
 	return core.Queue{Source: core.SourceSpotify, Previous: []core.QueueItem{}, Upcoming: []core.QueueItem{}}
 }
 func (r *playerTestSpotify) Detail() spotify.PlayerDetail {
-	return spotify.PlayerDetail{Connected: true, DeviceActive: r.playing, DeviceLoggedIn: !r.loggedOut}
+	if r.gone {
+		return spotify.PlayerDetail{Err: errors.New("exit code 1")}
+	}
+	return spotify.PlayerDetail{Connected: true, Run: 1, DeviceActive: r.playing, DeviceLoggedIn: !r.loggedOut}
 }
 func (r *playerTestSpotify) Play(_ context.Context, uri, start string) error {
 	if r.local.State() != core.StatusStopped {

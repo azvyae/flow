@@ -174,7 +174,7 @@ func direction(desc bool) string {
 const albumTrackOrder = ` max(t.disc_no, 1), t.track_no, t.sort_title, t.id`
 
 // Tracks lists tracks. Sort is one of title (default), artist, album, year,
-// added, duration. Filter matches like Search: every word as a prefix in
+// added, duration, format. Filter matches like Search: every word as a prefix in
 // title, artist or album.
 func (l *Library) Tracks(ctx context.Context, q core.ListQuery) (core.TrackPage, error) {
 	limit, offset := page(q)
@@ -207,6 +207,8 @@ func (l *Library) Tracks(ctx context.Context, q core.ListQuery) (core.TrackPage,
 		order = `t.added_at` + d + `, t.id` + d
 	case "duration":
 		order = `t.duration_ms` + d + `, t.id`
+	case "format": // from plain to best quality
+		order = `t.lossless` + d + `, t.bit_depth` + d + `, t.sample_rate` + d + `, t.bitrate` + d + `, t.sort_title, t.id`
 	default:
 		order = `t.sort_title` + d + `, t.id`
 	}

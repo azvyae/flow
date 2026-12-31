@@ -263,6 +263,7 @@ export interface PlayRequest {
   /**
    * "local:album:<n>", "local:artist:<n>", "local:playlist:<n>", "local:songs",
    * or a Spotify URI (album, playlist, artist, track, "spotify:collection" for Liked Songs).
+   * "local:songs:<sort>:asc|desc" is all songs in the order the Songs view shows.
    */
   contextId: string;
   /** optionally picks where to start inside the context */

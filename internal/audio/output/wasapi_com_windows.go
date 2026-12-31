@@ -30,6 +30,7 @@ var (
 	wasapiUnknownID       = windows.GUID{Data4: [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
 	wasapiAudioClientID   = wasapiGUID("{1CB9AD4C-DBFA-4C32-B178-C2F568A703B2}")
 	wasapiRenderClientID  = wasapiGUID("{F294ACFC-3146-4483-A7BF-ADDCA7C260E2}")
+	wasapiVolumeID        = wasapiGUID("{5CDF2C82-841E-4546-9722-0CF74078229A}")
 	wasapiSessionID       = wasapiGUID("{F4B1A599-7266-4319-A8CA-E70ACB11E8CD}")
 )
 
@@ -55,6 +56,8 @@ func wasapiError(op string, hr uintptr) error {
 
 const (
 	wasapiNotFound        = 0x80070490
+	wasapiInvalidArg      = 0x80070057
+	wasapiNotAligned      = 0x88890019
 	wasapiUnsupported     = 0x88890008
 	wasapiDeviceInUse     = 0x8889000a
 	wasapiExclusiveDenied = 0x8889000e
@@ -107,7 +110,8 @@ func wasapiEndpoint(enum *wasapiObject, id string) (*wasapiObject, error) {
 		hr = enum.call(5, uintptr(unsafe.Pointer(wideID)), uintptr(unsafe.Pointer(&device))) // GetDevice
 	}
 	if err := wasapiError("get render endpoint", hr); err != nil {
-		if uint32(hr) == wasapiNotFound {
+		// GetDevice calls an ID it cannot parse an invalid argument.
+		if uint32(hr) == wasapiNotFound || id != "" && uint32(hr) == wasapiInvalidArg {
 			return nil, fmt.Errorf("%w: %w", ErrDeviceNotFound, err)
 		}
 		return nil, err
@@ -130,6 +134,48 @@ func wasapiActivate(device *wasapiObject) (*wasapiObject, error) {
 	hr := device.call(3, uintptr(unsafe.Pointer(&wasapiAudioClientID)), wasapiAllContexts, 0,
 		uintptr(unsafe.Pointer(&client))) // IMMDevice::Activate
 	return client, wasapiError("activate audio client", hr)
+}
+
+// wasapiHardwareVolume returns the endpoint's volume control if the device
+// itself implements it, which makes it act on exclusive streams too. Windows'
+// software volume does not, so there is nothing to return for it.
+func wasapiHardwareVolume(device *wasapiObject) (*wasapiObject, error) {
+	var volume *wasapiObject
+	hr := device.call(3, uintptr(unsafe.Pointer(&wasapiVolumeID)), wasapiAllContexts, 0, uintptr(unsafe.Pointer(&volume)))
+	if err := wasapiError("activate endpoint volume", hr); err != nil {
+		return nil, err
+	}
+	var support uint32
+	hr = volume.call(19, uintptr(unsafe.Pointer(&support))) // IAudioEndpointVolume::QueryHardwareSupport
+	err := wasapiError("query hardware volume", hr)
+	if err != nil || support&3 == 0 { // ENDPOINT_HARDWARE_SUPPORT_VOLUME | _MUTE
+		volume.release()
+		return nil, err
+	}
+	return volume, nil
+}
+
+// wasapiUnity reports whether a hardware volume leaves samples alone.
+func wasapiUnity(volume *wasapiObject) bool {
+	if volume == nil {
+		return true
+	}
+	var muted int32
+	if int32(volume.call(15, uintptr(unsafe.Pointer(&muted)))) < 0 || muted != 0 { // GetMute
+		return false
+	}
+	var channels uint32
+	if int32(volume.call(5, uintptr(unsafe.Pointer(&channels)))) < 0 { // GetChannelCount
+		return false
+	}
+	for i := uint32(0); i < channels; i++ {
+		var level float32
+		hr := volume.call(12, uintptr(i), uintptr(unsafe.Pointer(&level))) // GetChannelVolumeLevel, in dB
+		if int32(hr) < 0 || level < -0.01 || level > 0.01 {
+			return false
+		}
+	}
+	return true
 }
 
 func wasapiService(client *wasapiObject, id *windows.GUID) (*wasapiObject, error) {

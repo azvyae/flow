@@ -113,8 +113,8 @@
               >
                 {#if album}
                   <Artwork url={album.artworkUrl} size={metrics.tile} source={album.source} glyph="vinyl-record" />
-                  <span class="title truncate" title={album.title}>{album.title}</span>
-                  <span class="artist truncate">{showYear ? album.year || '' : joinArtists(album.artists)}</span>
+                  <span class="title truncate" title={album.title || 'Unknown Album'}>{album.title || 'Unknown Album'}</span>
+                  <span class="artist truncate" title={joinArtists(album.artists)}>{showYear ? album.year || '' : joinArtists(album.artists)}</span>
                 {:else}
                   <span class="blank" style:height="{metrics.tile}px"></span>
                 {/if}

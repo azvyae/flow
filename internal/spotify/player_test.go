@@ -219,7 +219,6 @@ func TestPlayerRefusesAFreeAccount(t *testing.T) {
 	checks := map[string]error{
 		"Play":       r.p.Play(ctx, "spotify:track:solo", ""),
 		"Resume":     r.p.Resume(ctx),
-		"Pause":      r.p.Pause(ctx),
 		"Next":       r.p.Next(ctx),
 		"Previous":   r.p.Previous(ctx),
 		"Seek":       r.p.Seek(ctx, 1000),
@@ -700,5 +699,40 @@ func TestEntityMapping(t *testing.T) {
 		if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) || qualityWord(got) != tt.quality {
 			t.Errorf("formatFromQuality(%+v) = %+v (%q), want %+v (%q)", tt.q, got, qualityWord(got), tt.want, tt.quality)
 		}
+	}
+}
+
+func TestPlayerDetailFollowsTheProcess(t *testing.T) {
+	r := newRig(t, fakeSettings{}, true)
+	if run := r.p.Detail().Run; run != 1 {
+		t.Fatalf("run = %d, want 1", run)
+	}
+	r.mu.Lock()
+	r.events = nil
+	r.mu.Unlock()
+	if err := r.m.Stop(testContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	// The last event must come once the process is known to be gone.
+	r.w.until(t, "an event after the end of the process", func() bool {
+		r.p.mu.Lock()
+		run := r.p.run
+		r.p.mu.Unlock()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return run == 0 && len(r.events) > 0
+	})
+	if d := r.p.Detail(); d.Run != 0 || d.Connected {
+		t.Fatalf("detail after the end = %+v", d)
+	}
+}
+
+func TestPlayerPausesForAFreeAccount(t *testing.T) {
+	r := newRig(t, fakeSettings{}, true)
+	r.p.SetProduct("free")
+	r.ctl.command("play", map[string]any{"uri": "spotify:track:solo"})
+	r.state("music started elsewhere", playing("spotify:track:solo"))
+	if err := r.p.Pause(testContext(t)); err != nil {
+		t.Fatalf("Pause: %v", err)
 	}
 }

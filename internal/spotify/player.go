@@ -58,6 +58,7 @@ type Player struct {
 	st        PlaybackStateEvent
 	queue     QueueChangedEvent
 	premium   PremiumState
+	run       int // the Soloist process last reported, 0 = none
 	syncing   bool
 	waiters   []chan struct{} // closed when the device becomes active
 	pending   PlayerEvent
@@ -80,6 +81,7 @@ func newPlayer(soloist *Soloist, api *Client, auth *authenticator, log *slog.Log
 		stop:         make(chan struct{}),
 	}
 	soloist.onEvent(p.handle)
+	soloist.onStatus(p.processChanged)
 	go p.pump()
 	return p
 }
@@ -192,6 +194,18 @@ func (p *Player) handle(ev Event) {
 	case QueueChangedEvent:
 		p.queue = e
 		p.changedLocked(false, true)
+	}
+}
+
+// processChanged reports that Soloist started or ended. The socket closes a
+// moment before the process is known to be gone, so its event is not enough.
+func (p *Player) processChanged() {
+	run := p.soloist.Status().run()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.run != run {
+		p.run = run
+		p.changedLocked(true, false)
 	}
 }
 
@@ -460,9 +474,10 @@ func (p *Player) Resume(ctx context.Context) error {
 	return p.soloist.Play(ctx, "")
 }
 
-// Pause pauses playback.
+// Pause pauses playback. It works for every account: another Spotify app can
+// start music on the device, and Swara must be able to silence it.
 func (p *Player) Pause(ctx context.Context) error {
-	if err := p.ready(); err != nil {
+	if err := p.ready(); err != nil && !errors.Is(err, ErrPremiumRequired) {
 		return err
 	}
 	return p.soloist.Pause(ctx)
@@ -717,10 +732,13 @@ type PlayerDetail struct {
 	Context        Entity          // album, playlist or other context being played
 	Actions        map[string]bool // available_actions, by the names in the Action constants
 	Premium        PremiumState
+	Run            int   // number of the Soloist process that is alive, 0 = none
+	Err            error // why Soloist is not running, when it should be
 }
 
 // Detail returns the rest of the player's picture.
 func (p *Player) Detail() PlayerDetail {
+	soloist := p.soloist.Status()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d := PlayerDetail{
@@ -730,6 +748,8 @@ func (p *Player) Detail() PlayerDetail {
 		Context:        p.st.Context,
 		Actions:        make(map[string]bool, len(p.st.AvailableActions)),
 		Premium:        p.premium,
+		Run:            soloist.run(),
+		Err:            soloist.Err,
 	}
 	for name := range p.st.AvailableActions {
 		d.Actions[name] = true

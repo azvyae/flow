@@ -91,6 +91,7 @@ struct sw_stream {
 	int state;
 	char error[256];
 	int have_format;
+	int started;           // set by the first Start: silence before it
 	uint32_t neg_rate, neg_channels, neg_format;
 };
 
@@ -249,7 +250,8 @@ static void sw_on_node_info(void *data, const struct pw_node_info *info) {
 	n->state = info->state;
 	if (info->state != PW_NODE_STATE_RUNNING && info->state != PW_NODE_STATE_IDLE)
 		n->cur_rate = n->cur_channels = n->cur_bits = 0; // a suspended device has no format
-	if (info->props) {
+	// Other changes arrive with an empty, non-NULL dictionary.
+	if ((info->change_mask & PW_NODE_CHANGE_MASK_PROPS) && info->props) {
 		const char *s;
 		sw_copy(n->description, sizeof n->description, spa_dict_lookup(info->props, PW_KEY_NODE_DESCRIPTION));
 		if (n->description[0] == 0)
@@ -592,7 +594,10 @@ static void sw_on_process(void *data) {
 	frames = d->maxsize / s->stride;
 	if (b->requested && b->requested < frames)
 		frames = (uint32_t)b->requested;
-	swara_rt_render(&s->rt, d->data, frames);
+	if (__atomic_load_n(&s->started, __ATOMIC_ACQUIRE))
+		swara_rt_render(&s->rt, d->data, frames);
+	else
+		memset(d->data, 0, (size_t)frames * s->stride);
 	d->chunk->offset = 0;
 	d->chunk->stride = (int32_t)s->stride;
 	d->chunk->size = frames * s->stride;
@@ -646,8 +651,10 @@ static void sw_positions(uint32_t channels, uint32_t *pos) {
 		pos[i] = layouts[channels - 1][i];
 }
 
-// Creates a stream and starts connecting it, inactive. The caller waits for
-// it with sw_stream_wait.
+// Creates a stream and starts connecting it. The caller waits for it with
+// sw_stream_wait. It connects active and plays silence, because PipeWire
+// never negotiates a format for an inactive node; sw_stream_wait then
+// deactivates it until the player starts it.
 static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_stream_config *cfg, char *err, size_t errlen) {
 	struct sw_stream *s = calloc(1, sizeof *s);
 	struct pw_properties *props;
@@ -655,8 +662,7 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	uint8_t buffer[1024];
 	struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof buffer);
 	const struct spa_pod *params[1];
-	enum pw_stream_flags flags = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS |
-	                             PW_STREAM_FLAG_INACTIVE;
+	enum pw_stream_flags flags = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS;
 	int res;
 	if (s == NULL) {
 		snprintf(err, errlen, "out of memory");
@@ -745,8 +751,10 @@ static int sw_stream_wait(struct sw_stream *s, int seconds) {
 		struct timespec now;
 		if (s->state == PW_STREAM_STATE_ERROR || s->state == PW_STREAM_STATE_UNCONNECTED || s->conn->gone)
 			return -1;
-		if (s->have_format && (s->state == PW_STREAM_STATE_PAUSED || s->state == PW_STREAM_STATE_STREAMING))
+		if (s->have_format && (s->state == PW_STREAM_STATE_PAUSED || s->state == PW_STREAM_STATE_STREAMING)) {
+			pw_stream_set_active(s->stream, false);
 			return 0;
+		}
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec))
 			return -2;
@@ -838,6 +846,8 @@ static void sw_stream_facts(struct sw_stream *s, struct sw_facts *f) {
 static int sw_stream_set_active(struct sw_stream *s, int active) {
 	int res;
 	pw_thread_loop_lock(s->conn->loop);
+	if (active)
+		__atomic_store_n(&s->started, 1, __ATOMIC_RELEASE);
 	res = pw_stream_set_active(s->stream, active);
 	pw_thread_loop_unlock(s->conn->loop);
 	return res;

@@ -223,5 +223,6 @@ func (b *SettingsBindings) Get() core.Settings { return b.settings.Get() }
 
 // Update validates, applies and persists the requested settings.
 func (b *SettingsBindings) Update(next core.Settings) (core.Settings, error) {
-	return b.settings.Update(next)
+	current, err := b.settings.Update(next)
+	return current, plain(err)
 }

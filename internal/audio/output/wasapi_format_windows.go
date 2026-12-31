@@ -113,14 +113,14 @@ func wasapiExclusiveLayouts(src Format) []wasapiLayout {
 	return layouts
 }
 
-func wasapiInitialize(client *wasapiObject, mode, flags uintptr, w *wasapiWave) error {
+func wasapiInitialize(client *wasapiObject, mode, flags, duration uintptr, w *wasapiWave) error {
 	// REFERENCE_TIME arguments are int64 even on Windows/386. The chosen
 	// duration fits in one word, and zero requests the default period.
 	var hr uintptr
 	if bits.UintSize == 32 {
-		hr = client.call(3, mode, flags, wasapiBufferHNS, 0, 0, 0, uintptr(unsafe.Pointer(w)), 0)
+		hr = client.call(3, mode, flags, duration, 0, 0, 0, uintptr(unsafe.Pointer(w)), 0)
 	} else {
-		hr = client.call(3, mode, flags, wasapiBufferHNS, 0, uintptr(unsafe.Pointer(w)), 0)
+		hr = client.call(3, mode, flags, duration, 0, uintptr(unsafe.Pointer(w)), 0)
 	}
 	return wasapiError("initialize audio stream", hr)
 }

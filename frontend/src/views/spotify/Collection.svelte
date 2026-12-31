@@ -11,7 +11,6 @@
   import { player } from '$lib/state/player.svelte';
   import { message, resource } from '$lib/state/resource.svelte';
   import { router } from '$lib/state/router.svelte';
-  import { canPlaySpotify } from '$lib/state/spotify.svelte';
 
   let { kind }: { kind: 'albums' | 'liked' | 'playlists' } = $props();
   const names = { albums: 'Saved Albums', liked: 'Liked Songs', playlists: 'Playlists' };
@@ -30,7 +29,7 @@
     () => false,
   );
   const play = (track: Track) => {
-    if (canPlaySpotify() && track.playable) player.play({ contextId: 'spotify:collection', trackId: track.id });
+    if (track.playable) player.play({ contextId: 'spotify:collection', trackId: track.id });
   };
 </script>
 
@@ -48,7 +47,7 @@
   {:else if data.kind === 'albums'}
     <AlbumGrid label={names[kind]} count={data.items.length} get={(index) => data.items[index]} />
   {:else if data.kind === 'liked'}
-    <button class="btn primary play" type="button" disabled={!canPlaySpotify()} onclick={() => player.play({ contextId: 'spotify:collection' })}>
+    <button class="btn primary play" type="button" onclick={() => player.play({ contextId: 'spotify:collection' })}>
       <Icon name="play-fill" size={14} />Play
     </button>
     <TrackList label={names[kind]} tracks={data.items} showArtwork showAlbum onplay={(index) => play(data.items[index])}
@@ -60,7 +59,7 @@
         <li>
           <a href="#{pathFor(to)}" onclick={(event) => { event.preventDefault(); router.go(to); }}>
             <Artwork url={playlist.artworkUrl} source="spotify" size={48} glyph="playlist" />
-            <span class="truncate">{playlist.name}</span>
+            <span class="truncate" title={playlist.name}>{playlist.name}</span>
           </a>
         </li>
       {/each}

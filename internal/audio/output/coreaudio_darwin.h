@@ -38,6 +38,7 @@ struct ca_stream *ca_open(AudioDeviceID id, const struct ca_config *cfg, struct 
 OSStatus ca_start(struct ca_stream *s);
 OSStatus ca_stop(struct ca_stream *s);
 OSStatus ca_close(struct ca_stream *s, int *quiesced);
+int ca_is_exclusive(const struct ca_stream *s);
 void ca_gain(struct ca_stream *s, double gain);
 int64_t ca_delay(struct ca_stream *s);
 void ca_facts(struct ca_stream *s, struct ca_facts *facts);

@@ -131,7 +131,7 @@ type SearchResults struct {
 type ListQuery struct {
 	Offset       int    `json:"offset"`
 	Limit        int    `json:"limit"` // 0 = default (200)
-	Sort         string `json:"sort"`  // title, artist, album, year, added, duration
+	Sort         string `json:"sort"`  // title, artist, album, year, added, duration, format
 	Desc         bool   `json:"desc"`
 	Filter       string `json:"filter"` // free text, "" = none
 	LosslessOnly bool   `json:"losslessOnly"`
@@ -235,6 +235,7 @@ type Queue struct {
 // PlayRequest starts playback. Exactly one of ContextID or TrackIDs is set.
 type PlayRequest struct {
 	// ContextID: "local:album:<n>", "local:artist:<n>", "local:playlist:<n>", "local:songs",
+	// "local:songs:<sort>:asc|desc" (all songs in that order),
 	// or a Spotify URI (album, playlist, artist, track, "spotify:collection" for Liked Songs).
 	ContextID string `json:"contextId"`
 	// TrackID optionally picks where to start inside the context.
