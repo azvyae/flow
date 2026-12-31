@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Flow
+GenericName=Music Player
+Comment=Audio player for Spotify and local files
+Exec=flow
+Icon=dev.azvya.flow
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;audio;player;lossless;flac;spotify;
+StartupNotify=true
+StartupWMClass=dev.azvya.flow
+SingleMainWindow=true

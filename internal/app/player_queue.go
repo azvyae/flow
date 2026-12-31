@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 type localPlayQueue struct {

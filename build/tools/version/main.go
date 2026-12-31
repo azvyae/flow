@@ -1,5 +1,5 @@
 // Command version prints the version in build/config.yml, the one place
-// Swara's version is written.
+// Flow's version is written.
 //
 //	go run ./build/tools/version              prints 0.1.0
 //	go run ./build/tools/version -tag v0.1.0  fails unless the tag is that version

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // System Media Transport Controls: the media keys, the volume flyout and the

@@ -107,7 +107,7 @@ func TestTokenStores(t *testing.T) {
 }
 
 func TestFileStoreIsPrivate(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "swara", "spotify-token.json")
+	path := filepath.Join(t.TempDir(), "flow", "spotify-token.json")
 	s := &FileStore{Path: path}
 	if err := s.Save(context.Background(), sampleToken()); err != nil {
 		t.Fatal(err)

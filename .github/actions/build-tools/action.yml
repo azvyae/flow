@@ -1,0 +1,30 @@
+name: Flow build tools
+description: Install the release tools and platform headers.
+runs:
+  using: composite
+  steps:
+    - name: Install Go Task
+      shell: bash
+      run: go install github.com/go-task/task/v3/cmd/task@v3.55.0
+
+    - name: Install Gio and PipeWire headers
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+          libxkbcommon-x11-dev libxkbcommon-dev libegl-dev libgles2-mesa-dev \
+          libvulkan-dev libxcursor-dev libxfixes-dev libpipewire-0.3-dev \
+          squashfs-tools desktop-file-utils
+
+    - name: Install NSIS
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        if ! command -v makensis >/dev/null 2>&1; then
+          if [ ! -x '/c/Program Files (x86)/NSIS/makensis.exe' ]; then
+            choco install nsis --no-progress -y
+          fi
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+        fi

@@ -22,7 +22,7 @@ var fakeSoloistBinary string
 
 func TestMain(m *testing.M) {
 	code := func() int {
-		dir, err := os.MkdirTemp("", "swara-fakesoloist-")
+		dir, err := os.MkdirTemp("", "flow-fakesoloist-")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "temp dir:", err)
 			return 1

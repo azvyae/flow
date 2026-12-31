@@ -13,18 +13,18 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // MPRIS 2.2: https://specifications.freedesktop.org/mpris-spec/latest/
 const (
-	mprisName   = "org.mpris.MediaPlayer2.swara"
+	mprisName   = "org.mpris.MediaPlayer2.flow"
 	mprisPath   = dbus.ObjectPath("/org/mpris/MediaPlayer2")
 	mprisRoot   = "org.mpris.MediaPlayer2"
 	mprisPlayer = "org.mpris.MediaPlayer2.Player"
 	dbusProps   = "org.freedesktop.DBus.Properties"
 	noTrackPath = dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")
-	trackPrefix = "/swara/track/"
+	trackPrefix = "/flow/track/"
 )
 
 // New puts the player on the session bus as an MPRIS media player.
@@ -181,7 +181,7 @@ func (m *mpris) snapshot() (view, string) {
 	return m.cur, m.artURL
 }
 
-// playbackStatus maps Swara's status to MPRIS, which has no "buffering": a
+// playbackStatus maps Flow's status to MPRIS, which has no "buffering": a
 // track that is loading is, for the listener, playing.
 func playbackStatus(v *view) string {
 	switch v.status {
@@ -324,7 +324,7 @@ func (p playerMethods) SetPosition(track dbus.ObjectPath, position int64) *dbus.
 }
 
 func (p playerMethods) OpenUri(string) *dbus.Error {
-	return dbus.NewError("org.freedesktop.DBus.Error.NotSupported", []any{"Swara does not open addresses from other programs"})
+	return dbus.NewError("org.freedesktop.DBus.Error.NotSupported", []any{"Flow does not open addresses from other programs"})
 }
 
 // propMethods is org.freedesktop.DBus.Properties. It is written by hand

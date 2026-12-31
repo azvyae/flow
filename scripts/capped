@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs one heavy command at a time (go build/test/vet/get, bun install/build, wails3 ...)
+# Runs one heavy command at a time (go build/test/vet/get, task ...)
 # inside a memory cap, so parallel work cannot run the machine out of memory.
 #
 #   scripts/capped go test ./internal/audio/...

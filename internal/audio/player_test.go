@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/internal/audiotest"
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/internal/audiotest"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // rig is a player on a capture backend plus everything it has reported.
@@ -240,6 +240,8 @@ func TestGaplessAcrossCodecs(t *testing.T) {
 			if err := r.p.Play(audiotest.Path(set[0])); err != nil {
 				t.Fatal(err)
 			}
+			// SetBudget replaces what is left, so the first frames must be gone.
+			r.untilCaptured(int(held))
 			for i := 1; i < len(set); i++ {
 				if err := r.p.SetNext(audiotest.Path(set[i])); err != nil {
 					t.Fatal(err)
@@ -312,6 +314,8 @@ func TestFormatChangeReopensDevice(t *testing.T) {
 	if err := r.p.Play(audiotest.Path(set[0])); err != nil {
 		t.Fatal(err)
 	}
+	// SetBudget replaces what is left, so the first frames must be gone.
+	r.untilCaptured(int(held))
 	for i := 1; i < len(set); i++ {
 		if err := r.p.SetNext(audiotest.Path(set[i])); err != nil {
 			t.Fatal(err)

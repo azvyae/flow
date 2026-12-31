@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/azvyae/swara/internal/audio/codec"
+	"github.com/azvyae/flow/internal/audio/codec"
 )
 
 // Fixture is one line of testdata/manifest.txt.

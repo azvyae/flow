@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // fakeClock is the time the client sees. Sleeping only moves it forward.
@@ -125,7 +125,7 @@ func newFakeWeb(t *testing.T, accessToken string) *fakeWeb {
 	}
 	f.client = &Client{
 		auth: f.auth, http: f.srv.Client(), base: endpoints.APIBaseURL, cache: newMemCache(64),
-		now: f.clock.Now, sleep: f.clock.Sleep, log: quietLogger(), userAgent: "Swara-test",
+		now: f.clock.Now, sleep: f.clock.Sleep, log: quietLogger(), userAgent: "Flow-test",
 		sem: make(chan struct{}, 2), inflight: make(map[string]*inflightCall),
 	}
 	return f

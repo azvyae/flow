@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags"
 )
 
 const (

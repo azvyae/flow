@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync/atomic"
 
-	"github.com/azvyae/swara/internal/audio/ring"
+	"github.com/azvyae/flow/internal/audio/ring"
 )
 
 // Renderer is the device callback of the backends that are driven from Go

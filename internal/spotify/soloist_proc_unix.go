@@ -11,7 +11,7 @@ import (
 
 // childGroup is the process group of one Soloist run. Soloist is started as
 // the leader of its own group so that stopping it also stops anything it
-// started, and nothing is left running after Swara.
+// started, and nothing is left running after Flow.
 type childGroup struct {
 	pgid int
 }

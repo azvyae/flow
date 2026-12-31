@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags/tagtest"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
 )
 
 // gradient returns a w by h image with detail in it, so that resizing has
@@ -190,7 +190,7 @@ func TestArtworkHandler(t *testing.T) {
 	if get(t, h, url+"?s=64").Header().Get("ETag") == etag {
 		t.Error("two sizes share an ETag")
 	}
-	// Range requests work (the webview uses them for large media).
+	// Range requests work for large files.
 	if part := get(t, h, url+"?s=256", "Range", "bytes=0-9"); part.Code != http.StatusPartialContent || part.Body.Len() != 10 {
 		t.Errorf("range request: status %d, %d bytes", part.Code, part.Body.Len())
 	}

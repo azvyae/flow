@@ -1,100 +1,381 @@
 package main
 
 import (
+	"context"
+	"log/slog"
 	"runtime"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
+	gio "gioui.org/app"
+	"gioui.org/io/system"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/azvyae/flow/internal/app"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/desktop"
+	"github.com/azvyae/flow/internal/mediakeys"
+	"github.com/azvyae/flow/internal/ui"
 )
 
-// What sits behind the page. The interface reads it from the "backdrop" flag.
-const (
-	backdropGlass = "glass" // macOS: Liquid Glass, or the sidebar material before macOS 26
-	backdropMica  = "mica"  // Windows 11 22H2 and later
-	backdropSolid = "solid" // Linux and older Windows: a plain colour
-)
+type windowRequests struct {
+	show, close, quit, minimise, toggleMaximise, trayLost bool
+}
 
-// backdropKind says which backdrop this system gets.
-func backdropKind() string {
-	switch {
-	case runtime.GOOS == "darwin":
-		return backdropGlass
-	case micaAvailable():
-		return backdropMica
+type shell struct {
+	logger   *slog.Logger
+	geometry *windowState
+	ui       *ui.UI
+	player   *app.PlayerService
+	settings *app.SettingsService
+	keys     func(uintptr) (mediakeys.Session, error)
+	shutdown func()
+
+	mu       sync.Mutex
+	wake     chan struct{}
+	window   *gio.Window
+	parent   desktop.Parent
+	want     windowRequests
+	tray     *desktop.Tray
+	session  mediakeys.Session
+	stopKeys chan struct{}
+}
+
+func newShell(logger *slog.Logger) *shell {
+	return &shell{logger: logger, wake: make(chan struct{}, 1)}
+}
+
+func (sh *shell) request(change func(*windowRequests)) {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	change(&sh.want)
+	if sh.window != nil {
+		sh.window.Invalidate()
+	}
+	select {
+	case sh.wake <- struct{}{}:
 	default:
-		return backdropSolid
 	}
 }
 
-// windowBackground is the colour shown before the page paints. It matches the
-// window background of the interface in each appearance, so start-up never
-// flashes white.
-func windowBackground(dark bool) application.RGBA {
-	if dark {
-		return application.NewRGB(0x1c, 0x1c, 0x1e)
-	}
-	return application.NewRGB(0xff, 0xff, 0xff)
+func (sh *shell) takeRequests() windowRequests {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	want := sh.want
+	sh.want = windowRequests{}
+	return want
 }
 
-// windowOptions describes the one main window. The native title bar is hidden
-// everywhere; the interface draws the toolbar and marks its drag regions with
-// the CSS property `--wails-draggable: drag`.
-func windowOptions(state *windowState) application.WebviewWindowOptions {
-	options := application.WebviewWindowOptions{
-		Name:      "main",
-		Title:     appName,
-		Width:     state.Width,
-		Height:    state.Height,
-		MinWidth:  minWidth,
-		MinHeight: minHeight,
-		URL:       "/",
+func (sh *shell) show() {
+	sh.request(func(r *windowRequests) { r.show = true })
+}
 
-		// Windows and Linux: no native frame at all. The Wails runtime turns
-		// the outer few pixels into resize borders, and Windows keeps the
-		// shadow, rounded corners and snapping of a normal window. macOS keeps
-		// its frame for the traffic lights (Mac.TitleBar below).
-		Frameless: runtime.GOOS != "darwin",
+func (sh *shell) Close() {
+	sh.request(func(r *windowRequests) { r.close = true })
+}
 
-		BackgroundColour: windowBackground(systemPrefersDark()),
+func (sh *shell) Quit() {
+	sh.request(func(r *windowRequests) { r.quit = true })
+}
 
-		Mac: application.MacWindow{
-			// Full-size content under a transparent title bar; the empty
-			// toolbar is what insets the traffic lights.
-			TitleBar: application.MacTitleBarHiddenInset,
-			// Liquid Glass on macOS 26 and later. Wails falls back to an
-			// NSVisualEffectView in the Material below on older systems.
-			// The page only shows through when the binary is built with
-			// -tags private_mac_apis (build/darwin/Taskfile.yml does).
-			Backdrop: application.MacBackdropLiquidGlass,
-			LiquidGlass: application.MacLiquidGlass{
-				Style:    application.LiquidGlassStyleAutomatic,
-				Material: application.NSVisualEffectMaterialSidebar,
-			},
-		},
+func (sh *shell) Minimise() {
+	sh.request(func(r *windowRequests) { r.minimise = true })
+}
 
-		Windows: application.WindowsWindow{
-			BackdropType: application.Mica,
-			// Follows the system, including while Swara runs.
-			Theme: application.SystemDefault,
-		},
+func (sh *shell) ToggleMaximise() {
+	sh.request(func(r *windowRequests) { r.toggleMaximise = !r.toggleMaximise })
+}
+
+func (sh *shell) trayLost() {
+	sh.request(func(r *windowRequests) { r.trayLost = true })
+}
+
+func (sh *shell) attachTray(tray *desktop.Tray) {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	sh.tray = tray
+	tray.Update(sh.player.State())
+}
+
+func (sh *shell) emit(name string, value any) {
+	if state, ok := value.(core.PlaybackState); name == core.EventPlayerState && ok {
+		sh.mu.Lock()
+		if sh.session != nil {
+			sh.session.Update(state)
+		}
+		if sh.tray != nil {
+			sh.tray.Update(state)
+		}
+		sh.mu.Unlock()
+		desktop.UpdateMenu(state)
 	}
+	sh.ui.Emit(name, value)
+}
 
-	switch backdropKind() {
-	case backdropGlass:
-		// The material is the background: a solid colour would cover it.
-		options.BackgroundColour = application.NewRGBA(0, 0, 0, 0)
-	case backdropMica:
-		// Translucent is what makes Wails apply BackdropType. It is left
-		// solid on older Windows, where the fallback is a blur of the
-		// desktop instead of Mica.
-		options.BackgroundType = application.BackgroundTypeTranslucent
+func (sh *shell) action(name string) {
+	switch name {
+	case "quit":
+		sh.Quit()
+	case "close":
+		sh.Close()
+	case "show":
+		sh.show()
+	default:
+		if strings.HasPrefix(name, "https://") {
+			go func() {
+				if err := sh.openURL(context.Background(), name); err != nil {
+					sh.logger.Warn("open help page", "error", err)
+				}
+			}()
+			return
+		}
+		sh.mu.Lock()
+		hidden := sh.window == nil
+		sh.mu.Unlock()
+		if hidden {
+			sh.show()
+		}
+		sh.ui.Action(name)
 	}
+}
 
-	if state.HasPosition {
-		options.InitialPosition = application.WindowXY
-		options.X, options.Y = state.X, state.Y
+// Tray actions work even when there is no frame loop to run UI.Action.
+func (sh *shell) trayAction(name string) {
+	var cmd mediakeys.Command
+	switch name {
+	case "toggle-play":
+		if sh.player.State().Track == nil {
+			return
+		}
+		cmd.Kind = mediakeys.CmdToggle
+	case "next":
+		cmd.Kind = mediakeys.CmdNext
+	case "previous":
+		cmd.Kind = mediakeys.CmdPrevious
 	}
-	if state.Maximised {
-		options.StartState = application.WindowStateMaximised
+	if err := sh.dispatch(sh.player, cmd); err != nil {
+		sh.logger.Warn("tray command failed", "command", name, "error", err)
 	}
-	return options
+}
+
+func (sh *shell) startMediaKeys(hwnd uintptr) {
+	keys, err := sh.keys(hwnd)
+	if err != nil {
+		sh.logger.Warn("media controls unavailable", "error", err)
+		return
+	}
+	stop := make(chan struct{})
+	sh.mu.Lock()
+	sh.session, sh.stopKeys = keys, stop
+	keys.Update(sh.player.State())
+	sh.mu.Unlock()
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case cmd, ok := <-keys.Commands():
+				if !ok {
+					return
+				}
+				if err := sh.dispatch(sh.player, cmd); err != nil {
+					sh.logger.Warn("media command failed", "command", cmd.Kind, "error", err)
+				}
+			}
+		}
+	}()
+}
+
+func (sh *shell) stopMediaKeys() {
+	sh.mu.Lock()
+	keys, stop := sh.session, sh.stopKeys
+	sh.session, sh.stopKeys = nil, nil
+	sh.mu.Unlock()
+	if keys != nil {
+		close(stop)
+		keys.Close()
+	}
+}
+
+type windowResult uint8
+
+const (
+	exitApp windowResult = iota
+	waitInTray
+	reopenWindow
+)
+
+func (sh *shell) runWindows(started time.Time) error {
+	ready := false
+	for {
+		result, err := sh.runWindow(started, &ready)
+		if result == exitApp || err != nil {
+			return err
+		}
+		if result == reopenWindow {
+			continue
+		}
+		// The former window and its frame operations are out of scope now.
+		debug.FreeOSMemory()
+		for {
+			want := sh.takeRequests()
+			if want.quit {
+				return nil
+			}
+			if want.show || want.trayLost {
+				break
+			}
+			<-sh.wake
+		}
+	}
+}
+
+func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error) {
+	w := new(gio.Window)
+	width, height := unit.Dp(sh.geometry.Width), unit.Dp(sh.geometry.Height)
+	options := []gio.Option{
+		gio.Title(appName),
+		gio.Size(width, height),
+		gio.MinSize(minWidth, minHeight),
+		gio.Decorated(false),
+	}
+	restoreMax := sh.geometry.Maximised
+	w.Option(options...)
+	sh.mu.Lock()
+	sh.window = w
+	sh.mu.Unlock()
+	sh.ui.Attach(w)
+
+	var (
+		native                                        desktop.Parent
+		ops                                           op.Ops
+		mode                                          gio.WindowMode
+		metric                                        unit.Metric
+		closing, quitting, reopening, wayland, toTray, drawn bool
+	)
+	for {
+		switch e := w.Event().(type) {
+		case gio.ViewEvent:
+			parent, wl := nativeParent(w, e)
+			if wl && !wayland {
+				wayland = true
+				// Gio adds its fallback title-bar height during initial
+				// Wayland sizing. Reapply now that decoration is disabled.
+				w.Option(gio.Size(width, height), gio.MinSize(minWidth, minHeight))
+			}
+			sh.mu.Lock()
+			old := sh.parent
+			sh.parent = parent
+			sh.mu.Unlock()
+			native.CloseActivation(!e.Valid())
+			native = parent
+			if runtime.GOOS == "windows" && old.Handle != parent.Handle {
+				sh.stopMediaKeys()
+				if parent.Handle != 0 {
+					sh.startMediaKeys(parent.Handle)
+				}
+			}
+		case gio.ConfigEvent:
+			mode = e.Config.Mode
+			// Gio hides the Mac's window buttons whenever it configures an
+			// undecorated window, which it also does after the view exists.
+			sh.refreshNativeWindow(w)
+			sh.ui.SetWindow(e.Config.Focused, mode == gio.Maximized)
+			desktop.MenuFullscreen(mode == gio.Fullscreen)
+			if metric.PxPerDp != 0 && !closing && !restoreMax {
+				sh.geometry.capture(mode, e.Config.Size.X, e.Config.Size.Y, metric)
+			}
+		case gio.FrameEvent:
+			metric = e.Metric
+			if !closing && !restoreMax {
+				sh.geometry.capture(mode, e.Size.X, e.Size.Y, metric)
+			}
+			sh.ui.Frame(gio.NewContext(&ops, e))
+			e.Frame(&ops)
+			if !drawn {
+				drawn = true
+				sh.refreshNativeWindow(w)
+			}
+			if !*ready {
+				*ready = true
+				sh.logger.Info("interface ready", "after", time.Since(started).Round(time.Millisecond).String())
+				if runtime.GOOS != "windows" {
+					sh.startMediaKeys(0)
+				}
+			}
+			if restoreMax {
+				restoreMax = false
+				w.Perform(system.ActionMaximize)
+				sh.refreshNativeWindow(w)
+			}
+		case *gio.ClosingEvent:
+			native.CloseActivation(false)
+			if !closing {
+				toTray = sh.settings.Get().CloseToTray && sh.tray.Available()
+				closing = true
+			}
+		case gio.DestroyEvent:
+			sh.mu.Lock()
+			sh.window, sh.parent = nil, desktop.Parent{}
+			sh.mu.Unlock()
+			native.CloseActivation(true)
+			sh.ui.Attach(nil)
+			sh.geometry.save()
+			if runtime.GOOS == "windows" {
+				sh.stopMediaKeys()
+			}
+			if e.Err != nil {
+				return exitApp, e.Err
+			}
+			want := sh.takeRequests()
+			if quitting || want.quit || (!reopening && !toTray) {
+				return exitApp, nil
+			}
+			if reopening || want.show || want.trayLost || !sh.tray.Available() {
+				return reopenWindow, nil
+			}
+			return waitInTray, nil
+		}
+
+		native.DispatchActivation()
+		want := sh.takeRequests()
+		quitting = quitting || want.quit
+		reopening = reopening || (closing && want.show)
+		switch {
+		case closing:
+		case quitting || want.close:
+			toTray = !quitting && sh.settings.Get().CloseToTray && sh.tray.Available()
+			closing = true
+			w.Perform(system.ActionClose)
+		case want.show:
+			if mode == gio.Minimized {
+				if wayland {
+					// Wayland provides no explicit unminimise request.
+					reopening, closing = true, true
+					w.Perform(system.ActionClose)
+					break
+				}
+				restore := gio.Windowed
+				if sh.geometry.Maximised {
+					restore = gio.Maximized
+				}
+				w.Option(restore.Option())
+				sh.refreshNativeWindow(w)
+			}
+			sh.raiseNativeWindow(w)
+		case want.minimise:
+			w.Perform(system.ActionMinimize)
+			sh.refreshNativeWindow(w)
+		case want.toggleMaximise:
+			action := system.ActionMaximize
+			if mode == gio.Maximized {
+				action = system.ActionUnmaximize
+			}
+			w.Perform(action)
+			sh.refreshNativeWindow(w)
+		}
+	}
 }

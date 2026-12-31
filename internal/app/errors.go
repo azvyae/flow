@@ -8,17 +8,17 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 // errUnplayable marks a problem with one track rather than with the output.
 var errUnplayable = errors.New("the track cannot be played")
 
-// userError is an error worded for the person using Swara. The interface shows
+// userError is an error worded for the person using Flow. The interface shows
 // Error as it is; the cause stays available to errors.Is and errors.As.
 type userError struct {
 	text  string
@@ -38,9 +38,9 @@ func unplayable(track core.Track, path string, err error) error {
 	case errors.Is(err, fs.ErrNotExist):
 		reason = "the file is missing"
 	case errors.Is(err, fs.ErrPermission):
-		reason = "Swara may not read the file"
+		reason = "Flow may not read the file"
 	case errors.Is(err, audio.ErrUnsupported):
-		reason = "Swara does not support this format"
+		reason = "Flow does not support this format"
 	case errors.Is(err, audio.ErrCorrupt):
 		reason = "the file is damaged"
 	default:
@@ -77,7 +77,7 @@ func plainText(err error) string {
 		text string
 	}{
 		{output.ErrDeviceNotFound, "The output device is not connected. Choose another one."},
-		{output.ErrNoAudioSystem, "Swara could not reach the system's audio service."},
+		{output.ErrNoAudioSystem, "Flow could not reach the system's audio service."},
 		{library.ErrNotFound, "This item is no longer in the library."},
 		{spotify.ErrPremiumRequired, "Spotify playback needs Spotify Premium."},
 		{spotify.ErrPlaybackRefused, "Spotify refused to start playback. This usually means the account is not Premium."},
@@ -85,17 +85,17 @@ func plainText(err error) string {
 		{spotify.ErrInvalidClient, "Spotify does not accept this client ID. Check it in the Spotify Developer Dashboard."},
 		{spotify.ErrNotConfigured, "Enter your Spotify client ID in Spotify Setup first."},
 		{spotify.ErrLoginCancelled, "The sign-in was cancelled or took too long. Try again."},
-		{spotify.ErrLoginDenied, "Access was declined on Spotify's page, so Swara is not signed in."},
+		{spotify.ErrLoginDenied, "Access was declined on Spotify's page, so Flow is not signed in."},
 		{spotify.ErrStateMismatch, "The answer from the browser did not belong to this sign-in. Try again."},
 		{spotify.ErrReauthRequired, "Your Spotify sign-in has expired. Sign in again in Spotify Setup."},
 		{spotify.ErrNotLoggedIn, "Sign in to Spotify in Spotify Setup first."},
 		{spotify.ErrSoloistExpired, "This Soloist build has expired. Download the current build from Spotify and replace the file."},
 		{spotify.ErrSoloistNotFound, "Soloist was not found. Choose the file in Spotify Setup."},
 		{spotify.ErrSoloistInvalid, "The chosen file is not a working copy of Soloist."},
-		{spotify.ErrDeviceNotLoggedIn, "Soloist is not paired yet. Open Spotify on a device on the same network and choose Swara's player in its device picker."},
+		{spotify.ErrDeviceNotLoggedIn, "Soloist is not paired yet. Open Spotify on a device on the same network and choose Flow's player in its device picker."},
 		{spotify.ErrCommandTimeout, "Soloist did not answer in time. Try again."},
 		{spotify.ErrSoloistNotRunning, "Soloist is not running. Check it in Spotify Setup."},
-		{spotify.ErrNoActiveDevice, "Spotify does not see Swara's player. Check that Soloist is paired with the account you signed in with."},
+		{spotify.ErrNoActiveDevice, "Spotify does not see Flow's player. Check that Soloist is paired with the account you signed in with."},
 	} {
 		if errors.Is(err, known.err) {
 			return known.text
@@ -127,7 +127,7 @@ func plainText(err error) string {
 	var request *url.Error
 	var network net.Error
 	if errors.As(err, &request) || errors.As(err, &network) {
-		return "Swara could not reach Spotify. Check your internet connection and try again."
+		return "Flow could not reach Spotify. Check your internet connection and try again."
 	}
 	return ""
 }

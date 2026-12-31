@@ -5,8 +5,8 @@
 // Go code ever runs on a PipeWire thread.
 //
 // It uses nothing newer than PipeWire 1.0.
-#ifndef SWARA_PW_H
-#define SWARA_PW_H
+#ifndef FLOW_PW_H
+#define FLOW_PW_H
 
 #include <errno.h>
 #include <fcntl.h>
@@ -80,7 +80,7 @@ struct sw_stream {
 	struct sw_conn *conn;
 	struct pw_stream *stream;
 	struct spa_hook listener;
-	struct swara_rt rt;
+	struct flow_rt rt;
 	struct spa_io_position *position; // valid inside process only
 	uint32_t rate, stride;
 	// written on the realtime thread, read anywhere
@@ -498,11 +498,11 @@ static struct sw_conn *sw_connect(int notify_fd, char *err, size_t errlen) {
 		return NULL;
 	}
 	c->notify_fd = notify_fd;
-	c->loop = pw_thread_loop_new("swara-audio", NULL);
+	c->loop = pw_thread_loop_new("flow-audio", NULL);
 	if (c->loop)
 		c->context = pw_context_new(pw_thread_loop_get_loop(c->loop),
-		                            pw_properties_new(PW_KEY_APP_NAME, "Swara", PW_KEY_APP_ICON_NAME, "swara",
-		                                              PW_KEY_APP_ID, "dev.azvya.swara", NULL),
+		                            pw_properties_new(PW_KEY_APP_NAME, "Flow", PW_KEY_APP_ICON_NAME, "flow",
+		                                              PW_KEY_APP_ID, "dev.azvya.flow", NULL),
 		                            0);
 	if (c->context == NULL || pw_thread_loop_start(c->loop) < 0) {
 		snprintf(err, errlen, "cannot start the PipeWire client: %s", strerror(errno));
@@ -595,7 +595,7 @@ static void sw_on_process(void *data) {
 	if (b->requested && b->requested < frames)
 		frames = (uint32_t)b->requested;
 	if (__atomic_load_n(&s->started, __ATOMIC_ACQUIRE))
-		swara_rt_render(&s->rt, d->data, frames);
+		flow_rt_render(&s->rt, d->data, frames);
 	else
 		memset(d->data, 0, (size_t)frames * s->stride);
 	d->chunk->offset = 0;
@@ -622,11 +622,11 @@ struct sw_stream_config {
 	const char *media_name;
 	uint32_t rate, channels;
 	uint32_t src_bits, src_float;
-	uint32_t enc;           // SWARA_S16 ...
+	uint32_t enc;           // FLOW_S16 ...
 	uint32_t exact;
 	int exclusive;
 	int no_resample;        // set resample.disable on the stream
-	struct swara_ring_state *ring_state;
+	struct flow_ring_state *ring_state;
 	int32_t *ring_data;
 	uint64_t ring_mask;
 };
@@ -670,7 +670,7 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	}
 	s->conn = c;
 	s->rate = cfg->rate;
-	s->stride = swara_enc_bytes(cfg->enc) * cfg->channels;
+	s->stride = flow_enc_bytes(cfg->enc) * cfg->channels;
 	s->rt.st = cfg->ring_state;
 	s->rt.data = cfg->ring_data;
 	s->rt.mask = cfg->ring_mask;
@@ -679,11 +679,11 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	s->rt.src_float = cfg->src_float;
 	s->rt.enc = cfg->enc;
 	s->rt.exact = cfg->exact;
-	swara_rt_init(&s->rt);
+	flow_rt_init(&s->rt);
 
 	props = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "Music",
-	                          PW_KEY_NODE_NAME, "swara", PW_KEY_NODE_DESCRIPTION, "Swara", PW_KEY_MEDIA_NAME,
-	                          cfg->media_name && cfg->media_name[0] ? cfg->media_name : "Swara", NULL);
+	                          PW_KEY_NODE_NAME, "flow", PW_KEY_NODE_DESCRIPTION, "Flow", PW_KEY_MEDIA_NAME,
+	                          cfg->media_name && cfg->media_name[0] ? cfg->media_name : "Flow", NULL);
 	// Ask the graph to run at the file's rate. It does so only when the rate
 	// is among clock.allowed-rates and the device is not busy at another one.
 	pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%u", cfg->rate);
@@ -708,7 +708,7 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	if (cfg->no_resample)
 		pw_properties_set(props, "resample.disable", "true");
 
-	s->stream = pw_stream_new(c->core, "swara", props);
+	s->stream = pw_stream_new(c->core, "flow", props);
 	if (s->stream == NULL) {
 		snprintf(err, errlen, "cannot create a PipeWire stream: %s", strerror(errno));
 		free(s);
@@ -717,9 +717,9 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	pw_stream_add_listener(s->stream, &s->listener, &sw_stream_events, s);
 
 	spa_zero(raw);
-	raw.format = cfg->enc == SWARA_S16   ? SPA_AUDIO_FORMAT_S16_LE
-	             : cfg->enc == SWARA_S24 ? SPA_AUDIO_FORMAT_S24_LE
-	             : cfg->enc == SWARA_S32 ? SPA_AUDIO_FORMAT_S32_LE
+	raw.format = cfg->enc == FLOW_S16   ? SPA_AUDIO_FORMAT_S16_LE
+	             : cfg->enc == FLOW_S24 ? SPA_AUDIO_FORMAT_S24_LE
+	             : cfg->enc == FLOW_S32 ? SPA_AUDIO_FORMAT_S32_LE
 	                                     : SPA_AUDIO_FORMAT_F32_LE;
 	raw.rate = cfg->rate;
 	raw.channels = cfg->channels;

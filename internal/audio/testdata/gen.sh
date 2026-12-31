@@ -10,7 +10,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-work="$(mktemp -d "${TMPDIR:-/tmp}/swara-fixtures.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/flow-fixtures.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 ff() { ffmpeg -hide_banner -loglevel error -nostdin -y "$@"; }
 bitexact=(-bitexact -fflags +bitexact -map_metadata -1)
@@ -123,7 +123,7 @@ wav a_44_8_1.wav a_44_8_1 pcm_u8 "${bitexact[@]}"
 wav a_48_32_2.wav a_48_32_2 pcm_s32le "${bitexact[@]}"
 wav a_48_f32_2.wav a_48_f32_2 pcm_f32le "${bitexact[@]}"
 # A LIST chunk before the data and an odd-sized chunk after it.
-wav a_48_16_1_list.wav a_48_16_1 pcm_s16le -metadata title="Swara fixture" -metadata artist=odd
+wav a_48_16_1_list.wav a_48_16_1 pcm_s16le -metadata title="Flow fixture" -metadata artist=odd
 printf 'junk\x03\x00\x00\x00abc\x00' >> a_48_16_1_list.wav
 
 # ---- AIFF and AIFF-C ----
@@ -150,7 +150,7 @@ entry a_44_16_2.ogg a_44_16_2 vorbis 0
 ff -i "$work/a_48_16_1.wav" -c:a libvorbis -q:a 3 "${bitexact[@]}" a_48_16_1.ogg
 entry a_48_16_1.ogg a_48_16_1 vorbis 0
 
-# ---- codecs Swara reports as unsupported ----
+# ---- codecs Flow reports as unsupported ----
 ff -i "$work/a_48_16_1.wav" -c:a libopus -b:a 32k "${bitexact[@]}" a_48_16_1.opus
 entry a_48_16_1.opus a_48_16_1 opus 0
 ff -i "$work/a_44_16_2.wav" -c:a aac -b:a 64k "${bitexact[@]}" a_44_16_2_aac.m4a

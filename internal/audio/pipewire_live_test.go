@@ -11,11 +11,11 @@ import (
 // TestPipeWireSink plays into a real PipeWire sink, which simulated devices
 // cannot stand in for. It is opt-in so that no test ever makes a sound:
 //
-//	SWARA_TEST_SINK=<node.name of a null sink> go test -run PipeWireSink ./internal/audio
+//	FLOW_TEST_SINK=<node.name of a null sink> go test -run PipeWireSink ./internal/audio
 func TestPipeWireSink(t *testing.T) {
-	sink := os.Getenv("SWARA_TEST_SINK")
+	sink := os.Getenv("FLOW_TEST_SINK")
 	if sink == "" {
-		t.Skip("SWARA_TEST_SINK is not set")
+		t.Skip("FLOW_TEST_SINK is not set")
 	}
 	for _, exclusive := range []bool{false, true} {
 		p, err := NewPlayer(Options{Device: sink, Exclusive: exclusive})

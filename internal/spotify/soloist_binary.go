@@ -18,8 +18,8 @@ import (
 // After that it exits with code 10 and a newer build has to be installed.
 const SoloistLifetime = 90 * 24 * time.Hour
 
-// SoloistDownloadPage is the only place Swara sends users for Soloist.
-// Spotify forbids redistributing the archives or binaries, so Swara links
+// SoloistDownloadPage is the only place Flow sends users for Soloist.
+// Spotify forbids redistributing the archives or binaries, so Flow links
 // to this page and never downloads anything itself.
 const SoloistDownloadPage = "https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates"
 

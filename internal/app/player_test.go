@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 const (

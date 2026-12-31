@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // rig is a player wired to a fake Soloist and a fake Web API.

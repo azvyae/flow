@@ -16,7 +16,7 @@ import (
 
 // childGroup is a job object holding one Soloist run. The job is set to
 // kill its processes when its last handle closes, so Soloist and anything
-// it started end with Swara even if Swara crashes.
+// it started end with Flow even if Flow crashes.
 type childGroup struct {
 	job windows.Handle
 }

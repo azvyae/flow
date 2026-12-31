@@ -10,8 +10,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // layout says where the samples are in the file and how they are stored.

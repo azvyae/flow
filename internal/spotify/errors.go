@@ -22,7 +22,7 @@ var (
 	// the client ID nor on its User Management list (Personal tier: 5 users).
 	ErrNotAllowlisted = errors.New("spotify: this account is not on the user list of the client ID")
 	// ErrPremiumRequired means the account is known not to be Premium.
-	// Swara plays Spotify for Premium accounts only.
+	// Flow plays Spotify for Premium accounts only.
 	ErrPremiumRequired = errors.New("spotify: Spotify Premium is required for playback")
 	// ErrPlaybackRefused means Spotify answered 403 to a playback command
 	// without saying why. The documented causes are, in order of likelihood
@@ -31,13 +31,13 @@ var (
 	ErrPlaybackRefused = errors.New("spotify: Spotify refused playback control for this account")
 	// ErrNoActiveDevice means Spotify does not see the Soloist device as the
 	// account's active device.
-	ErrNoActiveDevice = errors.New("spotify: the Swara device is not the active Spotify device")
+	ErrNoActiveDevice = errors.New("spotify: the Flow device is not the active Spotify device")
 
 	// ErrLoginCancelled means the login was cancelled or timed out.
 	ErrLoginCancelled = errors.New("spotify: sign-in was cancelled")
 	// ErrLoginDenied means the user declined on Spotify's page.
 	ErrLoginDenied = errors.New("spotify: access was declined on Spotify's page")
-	// ErrStateMismatch means the callback did not carry the state Swara sent.
+	// ErrStateMismatch means the callback did not carry the state Flow sent.
 	ErrStateMismatch = errors.New("spotify: the sign-in answer did not match the request")
 
 	// ErrSoloistNotFound means no Soloist executable was found.
@@ -50,7 +50,7 @@ var (
 	ErrSoloistNotRunning = errors.New("spotify: Soloist is not running")
 	// ErrDeviceNotLoggedIn means Soloist has no Spotify Connect session yet:
 	// the user has to pick the device once in the Spotify app.
-	ErrDeviceNotLoggedIn = errors.New("spotify: the Swara device is not connected to a Spotify account yet")
+	ErrDeviceNotLoggedIn = errors.New("spotify: the Flow device is not connected to a Spotify account yet")
 	// ErrCommandTimeout means Soloist did not answer a command in time.
 	ErrCommandTimeout = errors.New("spotify: Soloist did not answer in time")
 
@@ -77,9 +77,9 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("spotify: web api %s: %d %s", e.Path, e.Status, e.Message)
 }
 
-// RateLimitError is a 429 that Swara did not retry away: either the quota of
+// RateLimitError is a 429 that Flow did not retry away: either the quota of
 // the developer account is used up (Quota is true, never retried), or the
-// rate limit lasted longer than Swara is willing to block a call.
+// rate limit lasted longer than Flow is willing to block a call.
 type RateLimitError struct {
 	RetryAfter time.Duration // how long Spotify asked to wait, 0 = not said
 	Quota      bool          // reason was QUOTA_EXCEEDED

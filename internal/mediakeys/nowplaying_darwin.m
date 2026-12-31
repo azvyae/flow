@@ -12,7 +12,7 @@
 #include "nowplaying_darwin.h"
 
 // Implemented in Go (nowplaying_darwin.go).
-extern void swaraMediaCommand(int kind, double value);
+extern void flowMediaCommand(int kind, double value);
 
 // Main queue only.
 static NSMutableArray<NSArray *> *gTargets;  // (command, target) pairs, to remove them again
@@ -31,14 +31,14 @@ static void addHandler(MPRemoteCommand *command, int kind) {
 		if ([event isKindOfClass:[MPChangePlaybackPositionCommandEvent class]]) {
 			value = ((MPChangePlaybackPositionCommandEvent *)event).positionTime;
 		}
-		swaraMediaCommand(kind, value);
+		flowMediaCommand(kind, value);
 		return MPRemoteCommandHandlerStatusSuccess;
 	}];
 	command.enabled = YES;
 	[gTargets addObject:@[command, target]];
 }
 
-void swaraNowPlayingStart(void) {
+void flowNowPlayingStart(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (@available(macOS 10.13.2, *)) {
 			if (gTargets != nil) {
@@ -46,13 +46,13 @@ void swaraNowPlayingStart(void) {
 			}
 			gTargets = [NSMutableArray array];
 			MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
-			addHandler(center.playCommand, SwaraCommandPlay);
-			addHandler(center.pauseCommand, SwaraCommandPause);
-			addHandler(center.togglePlayPauseCommand, SwaraCommandToggle);
-			addHandler(center.stopCommand, SwaraCommandStop);
-			addHandler(center.nextTrackCommand, SwaraCommandNext);
-			addHandler(center.previousTrackCommand, SwaraCommandPrevious);
-			addHandler(center.changePlaybackPositionCommand, SwaraCommandSeekTo);
+			addHandler(center.playCommand, FlowCommandPlay);
+			addHandler(center.pauseCommand, FlowCommandPause);
+			addHandler(center.togglePlayPauseCommand, FlowCommandToggle);
+			addHandler(center.stopCommand, FlowCommandStop);
+			addHandler(center.nextTrackCommand, FlowCommandNext);
+			addHandler(center.previousTrackCommand, FlowCommandPrevious);
+			addHandler(center.changePlaybackPositionCommand, FlowCommandSeekTo);
 		}
 	});
 }
@@ -94,7 +94,7 @@ static void loadArtwork(NSString *key, BOOL isFile) {
 	});
 }
 
-void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
+void flowNowPlayingUpdate(const FlowNowPlaying *src) {
 	// Go's threads have no autorelease pool of their own.
 	@autoreleasepool {
 	// Everything is copied here: the strings belong to Go and are freed when
@@ -136,7 +136,7 @@ void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
 			}
 			// The system moves the position on by itself from these two.
 			info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
-			info[MPNowPlayingInfoPropertyPlaybackRate] = @(status == SwaraPlaying ? 1.0 : 0.0);
+			info[MPNowPlayingInfoPropertyPlaybackRate] = @(status == FlowPlaying ? 1.0 : 0.0);
 
 			BOOL isFile = artworkFile.length > 0;
 			NSString *key = isFile ? artworkFile : artworkURL;
@@ -146,10 +146,10 @@ void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
 			}
 			center.nowPlayingInfo = info;
 			switch (status) {
-			case SwaraPlaying:
+			case FlowPlaying:
 				center.playbackState = MPNowPlayingPlaybackStatePlaying;
 				break;
-			case SwaraPaused:
+			case FlowPaused:
 				center.playbackState = MPNowPlayingPlaybackStatePaused;
 				break;
 			default:
@@ -167,7 +167,7 @@ void swaraNowPlayingUpdate(const SwaraNowPlaying *src) {
 	}
 }
 
-void swaraNowPlayingStop(void) {
+void flowNowPlayingStop(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (@available(macOS 10.13.2, *)) {
 			for (NSArray *pair in gTargets) {

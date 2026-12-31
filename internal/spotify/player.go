@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
-// PremiumState is what Swara knows about the account's subscription.
+// PremiumState is what Flow knows about the account's subscription.
 type PremiumState int
 
 // Premium states. The Web API's Personal tier does not return the user's
@@ -475,7 +475,7 @@ func (p *Player) Resume(ctx context.Context) error {
 }
 
 // Pause pauses playback. It works for every account: another Spotify app can
-// start music on the device, and Swara must be able to silence it.
+// start music on the device, and Flow must be able to silence it.
 func (p *Player) Pause(ctx context.Context) error {
 	if err := p.ready(); err != nil && !errors.Is(err, ErrPremiumRequired) {
 		return err
@@ -575,7 +575,7 @@ func (p *Player) RefreshQueue(ctx context.Context) (core.Queue, error) {
 
 // coverOrder is the preference among Soloist's named cover sizes. The
 // reference names the sizes but not their pixels; the largest is taken to
-// be the one nearest the 640 px Swara shows.
+// be the one nearest the 640 px Flow shows.
 var coverOrder = []string{"xlarge", "large", "default", "small"}
 
 func pickCover(covers []Cover) string {

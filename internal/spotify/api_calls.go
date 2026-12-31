@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
-// How long an answer is served from memory before Swara asks Spotify again.
+// How long an answer is served from memory before Flow asks Spotify again.
 // Lists the user edits in the Spotify app are short; catalogue pages, which
-// change rarely, are longer. All of it is gone when Swara exits.
+// change rarely, are longer. All of it is gone when Flow exits.
 const (
 	ttlLibrary = time.Minute
 	ttlCatalog = 30 * time.Minute

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 func spotifyTrackURI(uri string) error {
@@ -161,8 +161,8 @@ func (p *PlayerService) quietSpotify(ctx context.Context) error {
 	return nil
 }
 
-// followSpotify handles the two changes of source that do not start in Swara:
-// Soloist ended, or the user chose Swara's player in another Spotify app. It
+// followSpotify handles the two changes of source that do not start in Flow:
+// Soloist ended, or the user chose Flow's player in another Spotify app. It
 // reports whether the source changed.
 func (p *PlayerService) followSpotify() bool {
 	d := p.remote.Detail()
@@ -220,7 +220,7 @@ func (p *PlayerService) remoteEvent(e spotify.PlayerEvent) {
 		if !e.State || !playingStatus(p.localState.Status) {
 			return
 		}
-		// A Connect client can start Soloist independently of Swara. If
+		// A Connect client can start Soloist independently of Flow. If
 		// Soloist cannot be silenced, release the local stream.
 		if err := p.quietSpotify(p.ctx); err != nil {
 			if stopErr := p.local.Stop(); stopErr != nil {

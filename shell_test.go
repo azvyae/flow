@@ -4,13 +4,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestExternalURL(t *testing.T) {
@@ -48,42 +45,18 @@ func TestExternalURL(t *testing.T) {
 
 func TestOpenURLOnlyOpensWebLinks(t *testing.T) {
 	var opened []string
-	service := &AppService{openURL: func(link string) error {
+	open := func(link string) error {
 		opened = append(opened, link)
 		return nil
-	}}
-	if err := service.OpenURL("file:///etc/passwd"); err == nil {
+	}
+	if err := openWebLink("file:///etc/passwd", open); err == nil {
 		t.Error("a file link was accepted")
 	}
-	if err := service.OpenURL("https://example.com/"); err != nil {
+	if err := openWebLink("https://example.com/", open); err != nil {
 		t.Errorf("a web link was refused: %v", err)
 	}
 	if want := []string{"https://example.com/"}; !slices.Equal(opened, want) {
 		t.Errorf("opened %v, want %v", opened, want)
-	}
-}
-
-func TestRoutesFirst(t *testing.T) {
-	routes := http.NewServeMux()
-	routes.HandleFunc("/artwork/", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "artwork")
-	})
-	assets := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "assets")
-	})
-	handler := routesFirst(routes)(assets)
-
-	for path, want := range map[string]string{
-		"/artwork/abc?s=200": "artwork",
-		"/":                  "assets",
-		"/assets/index.js":   "assets",
-		"/artworks":          "assets",
-	} {
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
-		if got := recorder.Body.String(); got != want {
-			t.Errorf("GET %s answered by %q, want %q", path, got, want)
-		}
 	}
 }
 
@@ -114,7 +87,7 @@ func TestSanitiseGeometry(t *testing.T) {
 
 func TestGeometryRoundTrip(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	path := filepath.Join(t.TempDir(), "swara", "window.json")
+	path := filepath.Join(t.TempDir(), "flow", "window.json")
 
 	if got := readGeometry(path, logger); got != defaultGeometry() {
 		t.Errorf("without a file got %+v, want the default", got)
@@ -129,63 +102,35 @@ func TestGeometryRoundTrip(t *testing.T) {
 	}
 }
 
-func TestVisibleEnough(t *testing.T) {
-	screen := application.Rect{X: 0, Y: 0, Width: 1920, Height: 1080}
-	tests := []struct {
-		name   string
-		window application.Rect
-		want   bool
-	}{
-		{"inside", application.Rect{X: 100, Y: 100, Width: 1180, Height: 760}, true},
-		{"mostly off to the right", application.Rect{X: 1800, Y: 100, Width: 1180, Height: 760}, true},
-		{"only a sliver", application.Rect{X: 1900, Y: 100, Width: 1180, Height: 760}, false},
-		{"on an unplugged screen", application.Rect{X: 2600, Y: 100, Width: 1180, Height: 760}, false},
-		{"top edge above the screen", application.Rect{X: 100, Y: -300, Width: 1180, Height: 760}, false},
-	}
-	for _, test := range tests {
-		if got := visibleEnough(test.window, screen); got != test.want {
-			t.Errorf("%s: got %v, want %v", test.name, got, test.want)
+func TestMigrateConfig(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		config := t.TempDir()
+		old, next := filepath.Join(config, "swara"), filepath.Join(config, "flow")
+		if err := os.Mkdir(old, 0o700); err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-func TestMenuBar(t *testing.T) {
-	bar := newMenuBar(func(string) {}, func(string) error { return nil })
-
-	// Every action the interface listens for has a menu item, and nothing else is sent.
-	bound := slices.Clone(bar.bound)
-	want := slices.Clone(menuActions)
-	slices.Sort(bound)
-	slices.Sort(want)
-	if !slices.Equal(bound, want) {
-		t.Errorf("menu items send %v, want %v", bound, want)
-	}
-
-	var titles []string
-	shortcuts := map[string]string{}
-	for i := 0; ; i++ {
-		top := bar.menu.ItemAt(i)
-		if top == nil {
-			break
+		if existing {
+			if err := os.Mkdir(next, 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
-		titles = append(titles, top.Label())
-		for j := 0; ; j++ {
-			item := top.GetSubmenu().ItemAt(j)
-			if item == nil {
-				break
+		files := []string{"settings.json", "library.db", "library.db-wal"}
+		for _, file := range files {
+			if err := os.WriteFile(filepath.Join(old, file), []byte(file), 0o600); err != nil {
+				t.Fatal(err)
 			}
-			shortcut := item.GetAccelerator()
-			if shortcut == "" {
-				continue
-			}
-			if other, taken := shortcuts[shortcut]; taken {
-				t.Errorf("%q and %q share the shortcut %s", other, item.Label(), shortcut)
-			}
-			shortcuts[shortcut] = item.Label()
 		}
-	}
-	// The order the Human Interface Guidelines give.
-	if order := []string{appName, "File", "Edit", "View", "Controls", "Window", "Help"}; !slices.Equal(titles, order) {
-		t.Errorf("menus are %v, want %v", titles, order)
+		if dir, err := migrateConfig(config); dir != next || err != nil {
+			t.Fatalf("migrateConfig = %q, %v, want %q", dir, err, next)
+		}
+		source := next
+		if existing {
+			source = old
+		}
+		for _, file := range files {
+			if data, err := os.ReadFile(filepath.Join(source, file)); string(data) != file || err != nil {
+				t.Fatalf("read migrated %s: %q, %v", file, data, err)
+			}
+		}
 	}
 }

@@ -73,7 +73,7 @@ func newAuthServer(t *testing.T) *authServer {
 }
 
 // browser stands in for the user's browser: it opens the page and follows
-// the redirect back to Swara's callback.
+// the redirect back to Flow's callback.
 func browser() *http.Client {
 	return &http.Client{Timeout: waitTimeout, Transport: &http.Transport{Proxy: nil}}
 }

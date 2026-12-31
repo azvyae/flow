@@ -8,8 +8,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/audio/internal/audiotest"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/audio/internal/audiotest"
 )
 
 func fixtures(t *testing.T) []audiotest.Fixture {

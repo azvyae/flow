@@ -1,103 +1,24 @@
 version: '3'
 
-includes:
-  common: ../Taskfile.yml
-
-# Linux: the program, then three release files in bin/:
-#   Swara-linux-amd64.deb, Swara-linux-x86_64.rpm, Swara-linux-x86_64.AppImage
-# Building needs gcc and the GTK 4, WebKitGTK 6.0 and PipeWire headers
-# (see README, "Build from source").
-
-vars:
-  # Wayland app_id, desktop file, icon and metainfo all carry this name.
-  DESKTOP_ID: "dev.azvya.swara"
-  # Where packaging puts files it generates (bin/ is not in git).
-  STAGE_DIR: "{{.BIN_DIR}}/linux"
-
 tasks:
   build:
-    summary: Builds the application for Linux
-    deps:
-      - task: common:build:frontend
-        vars:
-          BUILD_TAGS:
-            ref: .BUILD_TAGS
-          DEV:
-            ref: .DEV
-      - task: common:generate:icons
-    cmds:
-      - go build {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"
-    vars:
-      BUILD_TAGS: '{{if ne .DEV "true"}}production{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}}'
-      BUILD_FLAGS: '{{if .BUILD_TAGS}}-tags {{.BUILD_TAGS}} {{end}}-buildvcs=false {{if eq .DEV "true"}}-gcflags=all="-l" -ldflags="{{.VERSION_FLAGS}}"{{else}}-trimpath -ldflags="-w -s {{.VERSION_FLAGS}}"{{end}}'
-      OUTPUT: '{{.OUTPUT | default (printf "%s/%s" .BIN_DIR .APP_NAME)}}'
     env:
       GOOS: linux
-      CGO_ENABLED: "1"
       GOARCH: '{{.ARCH | default ARCH}}'
+      CGO_ENABLED: "1"
+    cmds:
+      # Gio enables X11 and Wayland by default. Leave both backends enabled.
+      - go build -trimpath -ldflags="{{.LINK_FLAGS}}" -o "{{.WORK_DIR}}/linux/flow" .
 
   run:
     cmds:
-      - '{{.BIN_DIR}}/{{.APP_NAME}}'
+      - task: build
+      - '"{{.WORK_DIR}}/linux/flow"'
 
   package:
-    summary: Builds the deb, the rpm and the AppImage
-    deps:
+    preconditions:
+      - sh: '[ "{{.ARCH | default ARCH}}" = amd64 ]'
+        msg: Linux release packages are built for amd64.
+    cmds:
       - task: build
-    cmds:
-      - task: check:libraries
-      - task: stage
-      - task: create:deb
-      - task: create:rpm
-      - task: create:appimage
-
-  check:libraries:
-    summary: Fails if the program needs a library that the packages do not depend on
-    cmds:
-      - build/linux/scripts/check-libraries.sh "{{.BIN_DIR}}/{{.APP_NAME}}"
-
-  stage:
-    summary: Checks the desktop entry and writes the metainfo with this version
-    cmds:
-      - mkdir -p "{{.STAGE_DIR}}"
-      - sed -e 's/@VERSION@/{{.VERSION}}/g' -e 's/@DATE@/{{.RELEASE_DATE}}/g' "build/linux/{{.DESKTOP_ID}}.metainfo.xml.in" > "{{.STAGE_DIR}}/{{.DESKTOP_ID}}.metainfo.xml"
-      # Not every build machine has desktop-file-utils; the release runner does.
-      - 'if command -v desktop-file-validate >/dev/null 2>&1; then desktop-file-validate "build/linux/{{.DESKTOP_ID}}.desktop"; else echo "desktop-file-validate not found, the desktop entry was not checked"; fi'
-    vars:
-      RELEASE_DATE:
-        sh: date -u +%Y-%m-%d
-
-  create:deb:
-    summary: Creates bin/Swara-linux-<arch>.deb
-    cmds:
-      - wails3 tool package -name "{{.PRODUCT_NAME}}-linux-{{.DEB_ARCH}}" -format deb -config ./build/linux/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
-    vars:
-      DEB_ARCH: '{{.ARCH | default ARCH}}'
-    env:
-      VERSION: '{{.VERSION}}'
-      GOARCH: '{{.ARCH | default ARCH}}'
-
-  create:rpm:
-    summary: Creates bin/Swara-linux-<arch>.rpm
-    cmds:
-      - wails3 tool package -name "{{.PRODUCT_NAME}}-linux-{{.RPM_ARCH}}" -format rpm -config ./build/linux/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
-    vars:
-      RPM_ARCH: '{{if eq (.ARCH | default ARCH) "arm64"}}aarch64{{else}}x86_64{{end}}'
-    env:
-      VERSION: '{{.VERSION}}'
-      GOARCH: '{{.ARCH | default ARCH}}'
-
-  create:appimage:
-    summary: Creates bin/Swara-linux-<arch>.AppImage (the program only; GTK, WebKitGTK and PipeWire come from the system)
-    cmds:
-      - build/linux/appimage/build.sh
-    env:
-      BINARY: '{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}'
-      DESKTOP_ID: '{{.DESKTOP_ID}}'
-      METAINFO: '{{.ROOT_DIR}}/{{.STAGE_DIR}}/{{.DESKTOP_ID}}.metainfo.xml'
-      OUTPUT: '{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.PRODUCT_NAME}}-linux-{{.APPIMAGE_ARCH}}.AppImage'
-      APPIMAGE_ARCH: '{{.APPIMAGE_ARCH}}'
-      # Scratch space for the AppDir and the downloaded runtime.
-      WORK_DIR: '{{.APPIMAGE_WORK_DIR | default (printf "%s/%s/appimage" .ROOT_DIR .STAGE_DIR)}}'
-    vars:
-      APPIMAGE_ARCH: '{{if eq (.ARCH | default ARCH) "arm64"}}aarch64{{else}}x86_64{{end}}'
+      - bash build/linux/scripts/package.sh "{{.WORK_DIR}}/linux/flow" "{{.WORK_DIR}}/linux" "{{.BIN_DIR}}" "{{.VERSION}}"

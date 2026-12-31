@@ -8,7 +8,7 @@ import (
 	"os/exec"
 )
 
-// errProcUnsupported is returned where Swara cannot supervise a child
+// errProcUnsupported is returned where Flow cannot supervise a child
 // process group.
 var errProcUnsupported = errors.New("spotify: running Soloist is not supported on this system")
 

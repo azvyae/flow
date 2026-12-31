@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
 )
 
 func openAdapterLibrary(t *testing.T, watch bool) *library.Library {

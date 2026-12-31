@@ -35,7 +35,7 @@ jobs:
             race: "-race"
           - name: Windows
             runner: windows-2025
-            # Swara on Windows is pure Go (the Taskfile builds it with
+            # Flow on Windows is pure Go (the Taskfile builds it with
             # CGO_ENABLED=0), so it is vetted and tested that way too; the
             # race detector needs cgo.
             cgo: "0"
@@ -51,34 +51,7 @@ jobs:
           go-version: "1.27"
           cache-dependency-path: go.sum
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.x"
-
-      - name: Cache bun packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-
-      - name: Install system packages
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config \
-            squashfs-tools desktop-file-utils
-
-      - name: Install the Wails CLI
-        # The same version as the library in go.mod.
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
-
-      - name: Give the Go build something to embed
-        # main.go embeds frontend/dist, which is built further down.
-        run: |
-          mkdir -p frontend/dist
-          [ -e frontend/dist/index.html ] || echo '<!doctype html><title>Swara</title>' > frontend/dist/index.html
+      - uses: ./.github/actions/build-tools
 
       - name: go vet
         env:
@@ -90,83 +63,10 @@ jobs:
           CGO_ENABLED: ${{ matrix.cgo }}
         run: go test ${{ matrix.race }} ./...
 
-      - name: Install the interface's packages
-        working-directory: frontend
-        run: bun install --frozen-lockfile
-
-      - name: Generate bindings
-        # The interface's type check reads frontend/bindings.
-        env:
-          CGO_ENABLED: ${{ matrix.cgo }}
-        run: wails3 generate bindings -clean=true -ts -i
-
-      - name: Check the interface
-        working-directory: frontend
-        run: bun run check
-
-      - name: Test the interface
-        working-directory: frontend
-        run: bun run test
-
-      - name: Build the interface
-        working-directory: frontend
-        run: bun run build
-
-      - name: Make sure NSIS is installed
-        if: runner.os == 'Windows'
-        run: |
-          if ! command -v makensis >/dev/null 2>&1; then
-            choco install nsis --no-progress -y
-            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-          fi
-
       - name: Build and package
-        # Exactly what a release builds.
-        run: wails3 task package
+        run: task package
 
-      # Install the package the way a user does, start Swara and wait for the
-      # interface to report itself ready. The runners have no sound card, so
-      # this also covers a computer without one.
-      - name: Install and start (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y ./bin/Swara-linux-amd64.deb xvfb imagemagick
-          mkdir -p smoke
-          xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- bash -c '
-            swara 2> smoke/swara.log & sleep 15; import -window root smoke/linux.png; kill $! || true'
-          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
-
-      - name: Install and start (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p smoke
-          hdiutil attach -nobrowse -mountpoint /tmp/swara bin/Swara-macos.dmg
-          cp -R /tmp/swara/Swara.app /Applications/
-          codesign --verify --deep --strict /Applications/Swara.app
-          lipo -archs /Applications/Swara.app/Contents/MacOS/*
-          /Applications/Swara.app/Contents/MacOS/swara 2> smoke/swara.log & pid=$!
-          sleep 15; screencapture -x smoke/macos.png || true; kill $pid || true
-          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
-
-      - name: Install and start (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force smoke | Out-Null
-          Start-Process -Wait bin\Swara-windows-setup.exe -ArgumentList /S
-          $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter swara.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "swara.exe was not installed" }
-          Write-Host $exe.FullName
-          $p = Start-Process $exe.FullName -RedirectStandardError smoke\swara.log -PassThru
-          Start-Sleep 20
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
-          $img.Save("$PWD\smoke\windows.png")
-          Stop-Process $p -ErrorAction SilentlyContinue
-          Get-Content smoke\swara.log
-          if (-not (Select-String -Quiet "interface ready" smoke\swara.log)) { throw "the interface never became ready" }
+      - uses: ./.github/actions/smoke
 
       - uses: actions/upload-artifact@v7
         if: always()

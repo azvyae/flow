@@ -22,7 +22,7 @@ import (
 const privateConf = `
 context.properties = {
     core.daemon     = true
-    core.name       = swara-test
+    core.name       = flow-test
     support.dbus    = false
     mem.allow-mlock = false
     log.level       = 2
@@ -42,8 +42,8 @@ context.objects = [
     { factory = adapter
       args = {
           factory.name     = support.null-audio-sink
-          node.name        = swara-test-sink
-          node.description = "Swara test sink"
+          node.name        = flow-test-sink
+          node.description = "Flow test sink"
           media.class      = Audio/Sink
           audio.position   = [ FL FR ]
       }
@@ -132,11 +132,11 @@ func startPrivatePipeWire(t *testing.T) (stop func()) {
 // The fixtures show what PipeWire's tools print; this shows that the real
 // tools of this machine still behave the way the Manager assumes: the dump
 // parses, the monitor stream is a sequence of arrays, pw-cli understands the
-// two parameters Swara writes and reports refusals the way cliError expects,
+// two parameters Flow writes and reports refusals the way cliError expects,
 // and a vanished PipeWire ends a Watch.
 func TestAgainstPrivatePipeWire(t *testing.T) {
 	stop := startPrivatePipeWire(t)
-	m, err := New(Options{Remote: "swara-test", QueryTimeout: 10 * time.Second})
+	m, err := New(Options{Remote: "flow-test", QueryTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestAgainstPrivatePipeWire(t *testing.T) {
 	m.maxRestarts = 1
 	ctx := context.Background()
 
-	if info, err := m.Info(ctx, "swara-test-sink"); info != nil || err != nil {
+	if info, err := m.Info(ctx, "flow-test-sink"); info != nil || err != nil {
 		t.Fatalf("Info on a null sink = %+v, %v; want nil, nil", info, err)
 	}
 
@@ -160,7 +160,7 @@ func TestAgainstPrivatePipeWire(t *testing.T) {
 	}
 	sink := uint32(0)
 	for _, o := range objects {
-		if o.Info != nil && propString(o.Info.Props, "node.name") == "swara-test-sink" {
+		if o.Info != nil && propString(o.Info.Props, "node.name") == "flow-test-sink" {
 			sink = o.ID
 		}
 	}
@@ -169,7 +169,7 @@ func TestAgainstPrivatePipeWire(t *testing.T) {
 	}
 
 	// pw-cli prints the pod it built. A key it does not know is dropped
-	// silently, so the printout is the proof that Swara's keys are right.
+	// silently, so the printout is the proof that Flow's keys are right.
 	for _, tc := range []struct {
 		param string
 		value map[string]any
@@ -250,7 +250,7 @@ func TestAgainstPrivatePipeWire(t *testing.T) {
 	stop()
 	for receive(t, events, "the watcher to end after PipeWire stopped") {
 	}
-	if _, err := m.Info(ctx, "swara-test-sink"); err == nil {
+	if _, err := m.Info(ctx, "flow-test-sink"); err == nil {
 		t.Error("Info without PipeWire must be an error")
 	}
 }
@@ -259,11 +259,11 @@ func TestAgainstPrivatePipeWire(t *testing.T) {
 // machine it runs on, once with a one-shot dump and once through the monitor.
 // It only reads. It is the quick check to run with a real headset connected:
 //
-//	SWARA_LIVE_NODE=bluez_output.AA_BB_CC_DD_EE_FF.1 go test -run TestLive -v ./internal/bluetooth/
+//	FLOW_LIVE_NODE=bluez_output.AA_BB_CC_DD_EE_FF.1 go test -run TestLive -v ./internal/bluetooth/
 func TestLive(t *testing.T) {
-	name := os.Getenv("SWARA_LIVE_NODE")
+	name := os.Getenv("FLOW_LIVE_NODE")
 	if name == "" {
-		t.Skip("set SWARA_LIVE_NODE to a PipeWire node.name to read its Bluetooth state")
+		t.Skip("set FLOW_LIVE_NODE to a PipeWire node.name to read its Bluetooth state")
 	}
 	m, err := New(Options{})
 	if err != nil {

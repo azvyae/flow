@@ -1,5 +1,5 @@
 // Package vorbis plays Ogg Vorbis audio. Decoding is done by
-// github.com/jfreymuth/oggvorbis (pure Go); this package adds the Swara
+// github.com/jfreymuth/oggvorbis (pure Go); this package adds the Flow
 // decoder interface and a probe that reads only the first and last Ogg page.
 //
 // Vorbis is lossy: the decoder yields 32-bit float samples in about [-1, 1]
@@ -16,8 +16,8 @@ import (
 
 	"github.com/jfreymuth/oggvorbis"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Decoder reads one Ogg Vorbis stream.
@@ -135,7 +135,7 @@ func oggCodec(page []byte) string {
 }
 
 // Probe describes an Ogg audio file from its first page and takes the
-// length from the last one. For a codec Swara cannot decode (Opus, FLAC in
+// length from the last one. For a codec Flow cannot decode (Opus, FLAC in
 // Ogg) it still returns what the pages say, together with an error that
 // wraps codec.ErrUnsupported.
 func Probe(rs io.ReadSeeker, size int64) (core.AudioFormat, time.Duration, error) {

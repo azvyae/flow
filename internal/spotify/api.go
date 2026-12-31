@@ -25,7 +25,7 @@ const (
 	maxArtistAlbumLimit  = 10
 )
 
-// How hard Swara tries before it gives a 429 or a failure back to the caller.
+// How hard Flow tries before it gives a 429 or a failure back to the caller.
 const (
 	requestTimeout  = 15 * time.Second
 	maxRateRetries  = 3                // the documentation suggests three to five
@@ -283,7 +283,7 @@ func (c *Client) send(ctx context.Context, method, rawURL string, body []byte, e
 }
 
 // getJSON reads one resource, through the session cache. ttl says how long
-// an answer is served without asking again; after that Swara asks with the
+// an answer is served without asking again; after that Flow asks with the
 // ETag, so an unchanged resource costs no download.
 func getJSON[T any](ctx context.Context, c *Client, path string, q url.Values, ttl time.Duration) (*T, error) {
 	rawURL := c.base + path

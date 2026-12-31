@@ -18,7 +18,7 @@ import (
 // extend it ("Refresh Tokens" in the Web API documentation).
 const RefreshTokenLifetime = 180 * 24 * time.Hour
 
-// Token is what Swara keeps of a Web API sign-in. It is the only Spotify
+// Token is what Flow keeps of a Web API sign-in. It is the only Spotify
 // data that is ever written outside memory.
 type Token struct {
 	ClientID     string    `json:"client_id"` // the client ID it was issued to
@@ -162,7 +162,7 @@ func (f *FileStore) Delete(context.Context) error {
 // Kind implements TokenStore.
 func (f *FileStore) Kind() string { return StoreFile }
 
-// keyringBackend is the part of an OS keychain Swara needs. It is an
+// keyringBackend is the part of an OS keychain Flow needs. It is an
 // interface so tests never touch the real keychain.
 type keyringBackend interface {
 	Get(service, user string) (string, error)
@@ -182,7 +182,7 @@ func (osKeyring) Set(service, user, secret string) error   { return keyring.Set(
 func (osKeyring) Delete(service, user string) error        { return keyring.Delete(service, user) }
 
 const (
-	keyringService = "Swara"
+	keyringService = "Flow"
 	keyringUser    = "spotify-token"
 )
 
@@ -270,7 +270,7 @@ type fallbackStore struct {
 	kind string
 }
 
-// NewDefaultTokenStore returns the store Swara uses: the OS keychain, with a
+// NewDefaultTokenStore returns the store Flow uses: the OS keychain, with a
 // file named spotify-token.json (mode 0600) in dir as the fallback when no
 // keychain exists.
 func NewDefaultTokenStore(dir string) TokenStore {

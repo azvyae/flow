@@ -1,133 +1,57 @@
 version: '3'
 
-includes:
-  common: ../Taskfile.yml
-
-# macOS: a universal (arm64 + x86_64) Swara.app, signed ad hoc, in
-# bin/Swara-macos.dmg. Everything here runs on a Mac with the Xcode command
-# line tools; there is no cross build, because Wails needs cgo on macOS.
-
 vars:
-  # The oldest macOS that programs built with Go 1.27 run on.
-  MACOS_MIN: "13.0"
-  # Without this tag the web view stays opaque and hides the window material
-  # behind the sidebar (see window.go).
-  MAC_TAGS: "private_mac_apis"
-  APP_BUNDLE: "{{.BIN_DIR}}/{{.PRODUCT_NAME}}.app"
-  DEV_BUNDLE: "{{.BIN_DIR}}/{{.PRODUCT_NAME}}.dev.app"
+  STAGE: '{{.WORK_DIR}}/darwin'
+  BUNDLE: '{{.STAGE}}/Flow.app'
+  DMG_DIR: '{{.STAGE}}/dmg'
+  MACOS_MIN: '13.0'
 
 tasks:
   build:
-    summary: Builds the application for one architecture (ARCH=arm64 or amd64, the host's by default)
-    deps:
-      - task: common:build:frontend
-        vars:
-          BUILD_TAGS:
-            ref: .BUILD_TAGS
-          DEV:
-            ref: .DEV
-      - task: common:generate:icons
     preconditions:
-      - sh: '[ "{{OS}}" = "darwin" ]'
-        msg: "The macOS build runs on macOS only."
+      - sh: '[ "{{OS}}" = darwin ]'
+        msg: The macOS build needs macOS and the Xcode command line tools.
     cmds:
-      - wails3 tool prepare-macos-output --dir "{{.BIN_DIR}}"
-      - go build {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"
-    vars:
-      BUILD_TAGS: '{{if ne .DEV "true"}}production,{{end}}{{.MAC_TAGS}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}}'
-      BUILD_FLAGS: '-tags {{.BUILD_TAGS}} -buildvcs=false {{if eq .DEV "true"}}-gcflags=all="-l" -ldflags="{{.VERSION_FLAGS}}"{{else}}-trimpath -ldflags="-w -s {{.VERSION_FLAGS}}"{{end}}'
-      OUTPUT: '{{.OUTPUT | default (printf "%s/%s" .BIN_DIR .APP_NAME)}}'
-    env:
-      GOOS: darwin
-      CGO_ENABLED: "1"
-      GOARCH: '{{.ARCH | default ARCH}}'
-      CGO_CFLAGS: "-mmacosx-version-min={{.MACOS_MIN}}"
-      CGO_LDFLAGS: "-mmacosx-version-min={{.MACOS_MIN}}"
-      MACOSX_DEPLOYMENT_TARGET: "{{.MACOS_MIN}}"
-
-  build:universal:
-    summary: Builds one program that runs on Apple Silicon and Intel
-    deps:
-      - task: build
-        vars:
-          ARCH: amd64
-          OUTPUT: "{{.BIN_DIR}}/{{.APP_NAME}}-amd64"
-      - task: build
-        vars:
-          ARCH: arm64
-          OUTPUT: "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-    cmds:
-      - lipo -create -output "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-      - rm "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-      - lipo -info "{{.BIN_DIR}}/{{.APP_NAME}}"
-
-  package:
-    summary: Creates bin/Swara-macos.dmg with the universal Swara.app
-    deps:
-      - task: build:universal
-    cmds:
-      - task: create:app:bundle
-      - task: create:dmg
-
-  package:app:
-    summary: Creates bin/Swara.app for this Mac's architecture only (quicker, for trying a build)
-    deps:
-      - task: build
-    cmds:
-      - task: create:app:bundle
-
-  create:app:bundle:
-    summary: Puts bin/swara into bin/Swara.app and signs it ad hoc
-    cmds:
-      # Always a fresh bundle: codesign refuses one that picked up Finder metadata.
-      - rm -rf -- "{{.APP_BUNDLE}}"
-      - mkdir -p "{{.APP_BUNDLE}}/Contents/MacOS" "{{.APP_BUNDLE}}/Contents/Resources"
-      - cp build/darwin/icons.icns "{{.APP_BUNDLE}}/Contents/Resources"
-      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.APP_BUNDLE}}/Contents/MacOS"
-      - cp build/darwin/Info.plist "{{.APP_BUNDLE}}/Contents/Info.plist"
-      - task: stamp:version
-        vars:
-          PLIST: "{{.APP_BUNDLE}}/Contents/Info.plist"
-      - task: codesign:adhoc
-        vars:
-          BUNDLE: "{{.APP_BUNDLE}}"
-
-  stamp:version:
-    summary: Writes the version from build/config.yml into a bundle's Info.plist
-    internal: true
-    cmds:
-      - plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" "{{.PLIST}}"
-      - plutil -replace CFBundleVersion -string "{{.VERSION}}" "{{.PLIST}}"
-      - plutil -lint "{{.PLIST}}"
-
-  codesign:adhoc:
-    summary: Signs a bundle without an identity, which Apple Silicon needs before it runs anything
-    internal: true
-    cmds:
+      - task: build:arch
+        vars: {TARGET_ARCH: amd64}
+      - task: build:arch
+        vars: {TARGET_ARCH: arm64}
+      - rm -rf "{{.BUNDLE}}"
+      - mkdir -p "{{.BUNDLE}}/Contents/MacOS" "{{.BUNDLE}}/Contents/Resources"
+      - lipo -create "{{.STAGE}}/flow-amd64" "{{.STAGE}}/flow-arm64" -output "{{.BUNDLE}}/Contents/MacOS/flow"
+      - lipo "{{.BUNDLE}}/Contents/MacOS/flow" -verify_arch x86_64 arm64
+      - cp build/darwin/icons.icns LICENSE THIRD_PARTY_NOTICES.txt "{{.BUNDLE}}/Contents/Resources/"
+      - cp build/darwin/Info.plist "{{.BUNDLE}}/Contents/Info.plist"
+      - plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" "{{.BUNDLE}}/Contents/Info.plist"
+      - plutil -replace CFBundleVersion -string "{{.VERSION}}" "{{.BUNDLE}}/Contents/Info.plist"
+      - plutil -lint "{{.BUNDLE}}/Contents/Info.plist"
       - xattr -cr "{{.BUNDLE}}"
-      - codesign --force --deep --sign - "{{.BUNDLE}}"
+      - codesign --force --sign - "{{.BUNDLE}}"
       - codesign --verify --deep --strict "{{.BUNDLE}}"
 
-  create:dmg:
-    summary: Packs bin/Swara.app and a link to Applications into bin/Swara-macos.dmg
+  build:arch:
+    internal: true
+    env:
+      GOOS: darwin
+      GOARCH: '{{.TARGET_ARCH}}'
+      CGO_ENABLED: "1"
+      MACOSX_DEPLOYMENT_TARGET: '{{.MACOS_MIN}}'
+      CGO_CFLAGS: '-mmacosx-version-min={{.MACOS_MIN}}'
+      CGO_LDFLAGS: '-mmacosx-version-min={{.MACOS_MIN}}'
     cmds:
-      # Writes bin/Swara.dmg, named after the bundle.
-      - wails3 tool package --format dmg --name "{{.PRODUCT_NAME}}" --out "{{.BIN_DIR}}" --volume-icon "build/darwin/icons.icns" --window-width 540 --window-height 380
-      - mv "{{.BIN_DIR}}/{{.PRODUCT_NAME}}.dmg" "{{.BIN_DIR}}/{{.PRODUCT_NAME}}-macos.dmg"
+      - go build -trimpath -ldflags="{{.LINK_FLAGS}}" -o "{{.STAGE}}/flow-{{.TARGET_ARCH}}" .
 
   run:
-    summary: Runs a development bundle (used by wails3 dev)
     cmds:
-      - wails3 tool prepare-macos-output --dir "{{.BIN_DIR}}"
-      - rm -rf -- "{{.DEV_BUNDLE}}"
-      - mkdir -p "{{.DEV_BUNDLE}}/Contents/MacOS" "{{.DEV_BUNDLE}}/Contents/Resources"
-      - cp build/darwin/icons.icns "{{.DEV_BUNDLE}}/Contents/Resources"
-      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.DEV_BUNDLE}}/Contents/MacOS"
-      - cp build/darwin/Info.dev.plist "{{.DEV_BUNDLE}}/Contents/Info.plist"
-      - task: stamp:version
-        vars:
-          PLIST: "{{.DEV_BUNDLE}}/Contents/Info.plist"
-      - task: codesign:adhoc
-        vars:
-          BUNDLE: "{{.DEV_BUNDLE}}"
-      - '"{{.DEV_BUNDLE}}/Contents/MacOS/{{.APP_NAME}}"'
+      - task: build
+      - '"{{.BUNDLE}}/Contents/MacOS/flow"'
+
+  package:
+    cmds:
+      - task: build
+      - rm -rf "{{.DMG_DIR}}"
+      - mkdir -p "{{.DMG_DIR}}" "{{.BIN_DIR}}"
+      - ditto "{{.BUNDLE}}" "{{.DMG_DIR}}/Flow.app"
+      - ln -s /Applications "{{.DMG_DIR}}/Applications"
+      - hdiutil create -ov -format UDZO -volname Flow -srcfolder "{{.DMG_DIR}}" "{{.BIN_DIR}}/Flow-macos.dmg"
+      - hdiutil verify "{{.BIN_DIR}}/Flow-macos.dmg"

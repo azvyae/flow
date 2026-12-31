@@ -1,68 +1,46 @@
 version: '3'
+
 env:
   CGO_CFLAGS_ALLOW: "-fno-strict-overflow"
 
-# Run tasks with `wails3 task <name>`. `wails3 build` is short for `wails3 task build`.
-#
-#   wails3 build                    program for this system, in bin/
-#   wails3 task package             this system's release files, in bin/
-#   wails3 dev                      run with live reload
-#   wails3 task icons               regenerate every icon from build/appicon.png
-#   wails3 task assets              regenerate the Windows build files from build/config.yml
-
 vars:
-  # The program file. The product name people see is PRODUCT_NAME.
-  APP_NAME: "swara"
-  PRODUCT_NAME: "Swara"
-  BIN_DIR: "bin"
-  PACKAGE_MANAGER: "bun"
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
-  # Target system for build/package/run: the host unless GOOS is given.
-  GOOS: '{{.GOOS | default OS}}'
-  # The version is written once, in build/config.yml. GOOS and GOARCH are
-  # cleared so that a cross build still runs this tool on the host.
+  TARGET_OS: '{{OS}}'
+  WORK_DIR: .task/build
+  BIN_DIR: bin
   VERSION:
     sh: GOOS= GOARCH= go run ./build/tools/version
   COMMIT:
     sh: git rev-parse --short HEAD 2>/dev/null || true
-  # Read by main.go and shown in About.
-  VERSION_FLAGS: '-X main.version={{.VERSION}} -X main.commit={{.COMMIT}}'
+  LINK_FLAGS: '-s -w -X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X gioui.org/app.ID=dev.azvya.flow'
 
 includes:
-  common: ./build/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
   windows: ./build/windows/Taskfile.yml
   darwin: ./build/darwin/Taskfile.yml
-  linux: ./build/linux/Taskfile.yml
 
 tasks:
   build:
-    summary: Builds the application
+    desc: Build Flow into .task/build
     cmds:
-      - task: "{{.GOOS}}:build"
+      - task: '{{.TARGET_OS}}:build'
 
   package:
-    summary: Builds the release files for this system
+    desc: Build this system’s release files into bin/
     cmds:
-      - task: "{{.GOOS}}:package"
+      - task: '{{.TARGET_OS}}:package'
 
   run:
-    summary: Runs the application
+    desc: Build and run Flow
     cmds:
-      - task: "{{.GOOS}}:run"
-
-  dev:
-    summary: Runs the application with live reload
-    cmds:
-      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+      - task: '{{.TARGET_OS}}:run'
 
   icons:
-    summary: Regenerates every icon (Windows .ico, macOS .icns, Linux PNGs) from build/appicon.png
+    desc: Render the SVG and regenerate the platform icons
     cmds:
-      - task: common:generate:icons
-        vars:
-          FORCE: "true"
+      - ffmpeg -hide_banner -loglevel error -y -c:v librsvg -i build/appicon.svg -frames:v 1 -update 1 build/appicon.png
+      - GOOS= GOARCH= go run ./build/tools/icons
 
-  assets:
-    summary: Regenerates the Windows manifest, version resource and installer header from build/config.yml
+  notices:
+    desc: Regenerate the third-party notices from go.mod
     cmds:
-      - task: common:update:build-assets
+      - GOOS= GOARCH= go run ./build/tools/notices

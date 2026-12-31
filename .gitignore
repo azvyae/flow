@@ -1,16 +1,7 @@
-# Build output
-bin/
-frontend/dist/
-frontend/node_modules/
-
-# Task and Wails caches
+# Build and smoke test output
+/bin/
 .task/
-.wails/
-
-# Windows: the resource file linked into swara.exe and what the installer build downloads
-*.syso
-build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
-build/windows/nsis/tmp/
+/smoke/
 
 # Editors and systems
 .DS_Store

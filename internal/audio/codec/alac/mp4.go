@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 
-	"github.com/azvyae/swara/internal/audio/codec"
+	"github.com/azvyae/flow/internal/audio/codec"
 )
 
 // track is what the decoder needs from the audio track of an MP4 file.

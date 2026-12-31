@@ -4,7 +4,7 @@
 // can be told to exit with code 10, to crash, or to stop answering.
 //
 // It plays no audio, talks to nobody but its WebSocket clients, and is
-// never built into Swara.
+// never built into Flow.
 package main
 
 import (

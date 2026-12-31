@@ -1,0 +1,63 @@
+name: Flow package smoke test
+description: Install Flow, wait for its first frame and capture the desktop.
+runs:
+  using: composite
+  steps:
+    - name: Install and start Flow (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends \
+          ./bin/Flow-linux-amd64.deb libegl1 libgl1-mesa-dri \
+          xvfb xauth imagemagick dbus-daemon
+        unset WAYLAND_DISPLAY
+        EGL_PLATFORM=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1400x900x24' \
+          dbus-run-session -- bash .github/actions/smoke/window.sh linux flow
+
+    - name: Install and start Flow (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        mount_dir=$(mktemp -d)
+        hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" bin/Flow-macos.dmg
+        trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+        ditto "$mount_dir/Flow.app" /Applications/Flow.app
+        codesign --verify --deep --strict /Applications/Flow.app
+        lipo /Applications/Flow.app/Contents/MacOS/flow -verify_arch x86_64 arm64
+        bash .github/actions/smoke/window.sh macos /Applications/Flow.app/Contents/MacOS/flow
+
+    - name: Install and start Flow (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force smoke | Out-Null
+        $installer = Start-Process bin\Flow-windows-setup.exe -ArgumentList /S -Wait -PassThru
+        if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
+        $exe = Join-Path $env:LOCALAPPDATA 'Programs\Flow\flow.exe'
+        $p = Start-Process $exe -RedirectStandardError smoke\flow.log -PassThru
+        try {
+          $ready = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            if ($p.HasExited) { break }
+            if (Select-String -Quiet 'interface ready' smoke\flow.log) {
+              $ready = $true
+              break
+            }
+            Start-Sleep -Seconds 1
+          }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+          $graphics = [System.Drawing.Graphics]::FromImage($image)
+          try {
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $image.Save("$PWD\smoke\windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          } finally {
+            $graphics.Dispose()
+            $image.Dispose()
+          }
+          if (-not $ready) { throw 'Flow did not report interface ready' }
+        } finally {
+          Stop-Process $p -ErrorAction SilentlyContinue
+          Get-Content smoke\flow.log
+        }

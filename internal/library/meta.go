@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags"
 )
 
 // variousArtists is the album artist of compilations that name none.

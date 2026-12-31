@@ -1,4 +1,4 @@
-// Package library is Swara's index of local music: the folders the user
+// Package library is Flow's index of local music: the folders the user
 // added, the tracks found in them, the albums and artists those tracks form,
 // local playlists, search and cover artwork.
 //

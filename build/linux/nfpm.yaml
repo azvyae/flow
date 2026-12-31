@@ -1,13 +1,7 @@
-# The deb and rpm packages (https://nfpm.goreleaser.com). Used by
-# `wails3 tool package` from build/linux/Taskfile.yml, which sets VERSION
-# (from build/config.yml) and GOARCH. Paths are relative to the repository root.
-#
-# If the program starts linking another system library, add it here for both
-# formats and to build/linux/scripts/check-libraries.sh, which fails the
-# packaging otherwise.
+# Used by build/linux/scripts/package.sh. Paths are relative to the repository root.
 
-name: "swara"
-arch: ${GOARCH}
+name: "flow"
+arch: amd64
 platform: "linux"
 version: ${VERSION}
 release: "1"
@@ -15,11 +9,11 @@ section: "sound"
 priority: "optional"
 maintainer: "Azvya Erstevan <azvyae@users.noreply.github.com>"
 vendor: "Azvya"
-homepage: "https://github.com/azvyae/swara"
+homepage: "https://github.com/azvyae/flow"
 license: "MIT"
 description: |-
   Lossless music player for Spotify and local files
-  Swara plays local music files (FLAC, ALAC, WAV, AIFF, MP3, Ogg Vorbis) and
+  Flow plays local music files (FLAC, ALAC, WAV, AIFF, MP3, Ogg Vorbis) and
   Spotify, and keeps the audio unchanged from the file to the device where the
   system allows it. Spotify playback needs your own Spotify app, your own copy
   of Spotify Soloist and a Premium account.
@@ -27,103 +21,116 @@ description: |-
 # Every entry states its mode: files in the working tree may be group-writable,
 # files in a package must not be.
 contents:
-  - src: "./bin/swara"
-    dst: "/usr/bin/swara"
+  - src: ${FLOW_BINARY}
+    expand: true
+    dst: "/usr/bin/flow"
     file_info:
       mode: 0755
 
-  - src: "./build/linux/dev.azvya.swara.desktop"
-    dst: "/usr/share/applications/dev.azvya.swara.desktop"
+  - src: "./build/linux/dev.azvya.flow.desktop"
+    dst: "/usr/share/applications/dev.azvya.flow.desktop"
     file_info:
       mode: 0644
-  - src: "./bin/linux/dev.azvya.swara.metainfo.xml"
-    dst: "/usr/share/metainfo/dev.azvya.swara.metainfo.xml"
+  - src: ${FLOW_METAINFO}
+    expand: true
+    dst: "/usr/share/metainfo/dev.azvya.flow.metainfo.xml"
     file_info:
       mode: 0644
 
   - src: "./build/linux/icons/16x16.png"
-    dst: "/usr/share/icons/hicolor/16x16/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/16x16/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/32x32.png"
-    dst: "/usr/share/icons/hicolor/32x32/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/32x32/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/48x48.png"
-    dst: "/usr/share/icons/hicolor/48x48/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/48x48/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/64x64.png"
-    dst: "/usr/share/icons/hicolor/64x64/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/64x64/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/128x128.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/256x256.png"
-    dst: "/usr/share/icons/hicolor/256x256/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/256x256/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
   - src: "./build/linux/icons/512x512.png"
-    dst: "/usr/share/icons/hicolor/512x512/apps/dev.azvya.swara.png"
+    dst: "/usr/share/icons/hicolor/512x512/apps/dev.azvya.flow.png"
     file_info:
       mode: 0644
 
   - src: "./LICENSE"
-    dst: "/usr/share/doc/swara/copyright"
+    dst: "/usr/share/doc/flow/copyright"
     packager: deb
     file_info:
       mode: 0644
   - src: "./LICENSE"
-    dst: "/usr/share/licenses/swara/LICENSE"
+    dst: "/usr/share/licenses/flow/LICENSE"
     packager: rpm
     file_info:
       mode: 0644
 
-  # Ubuntu 24.04 lets only programs with an AppArmor profile create the user
-  # namespaces that WebKitGTK's sandbox needs; without one Swara would end the
-  # moment it opens its window. The profile confines nothing.
-  - src: "./build/linux/apparmor-profile"
-    dst: "/etc/apparmor.d/swara"
-    type: config
+  - src: "./THIRD_PARTY_NOTICES.txt"
+    dst: "/usr/share/doc/flow/THIRD_PARTY_NOTICES.txt"
     packager: deb
     file_info:
       mode: 0644
+  - src: "./THIRD_PARTY_NOTICES.txt"
+    dst: "/usr/share/licenses/flow/THIRD_PARTY_NOTICES.txt"
+    packager: rpm
+    file_info:
+      mode: 0644
 
-# Ubuntu 24.04+ and Debian 13+. GTK 4.14 is the oldest that Wails 3.2 supports;
-# both alternatives of a pair name the same library before and after Debian's
-# 64-bit time_t rename.
+conflicts:
+  - swara
+replaces:
+  - swara
+
+# Keep the direct ELF dependencies in sync with check-libraries.sh.
+# Gio also loads the GLES library at runtime and can use Vulkan if installed.
 depends:
-  - libgtk-4-1 (>= 4.14)
-  - libwebkitgtk-6.0-4
-  - libjavascriptcoregtk-6.0-1
-  - libsoup-3.0-0
-  - libglib2.0-0t64 | libglib2.0-0
-  - libx11-6
+  - libc6 (>= 2.39)
+  - libegl1
+  - libgles2
   - libpipewire-0.3-0t64 | libpipewire-0.3-0
+  - libwayland-client0
+  - libwayland-cursor0
+  - libwayland-egl1
+  - libx11-6
+  - libx11-xcb1
+  - libxcursor1
+  - libxfixes3
+  - libxkbcommon0
+  - libxkbcommon-x11-0
 
 overrides:
-  deb:
-    scripts:
-      postinstall: "./build/linux/scripts/deb-postinstall.sh"
-  # Fedora 40+. Library names instead of package names: rpm resolves them on
-  # Fedora, RHEL and openSUSE alike.
   rpm:
+    # Use library capabilities so distributions can choose their providers.
     depends:
-      - libgtk-4.so.1()(64bit)
-      - libwebkitgtk-6.0.so.4()(64bit)
-      - libjavascriptcoregtk-6.0.so.1()(64bit)
-      - libsoup-3.0.so.0()(64bit)
-      - libglib-2.0.so.0()(64bit)
-      - libgobject-2.0.so.0()(64bit)
-      - libgio-2.0.so.0()(64bit)
-      - libX11.so.6()(64bit)
+      - glibc >= 2.39
+      - libEGL.so.1()(64bit)
+      - libGLESv2.so.2()(64bit)
       - libpipewire-0.3.so.0()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libwayland-cursor.so.0()(64bit)
+      - libwayland-egl.so.1()(64bit)
+      - libX11.so.6()(64bit)
+      - libX11-xcb.so.1()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXfixes.so.3()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
 
 rpm:
   group: "Applications/Multimedia"
-  summary: "Lossless music player for Spotify and local files"
+  summary: "Audio player for Spotify and local files"
   compression: zstd
 
 deb:

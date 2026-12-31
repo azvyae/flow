@@ -17,7 +17,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // busConfig is a session bus that belongs to one test: its own socket, no
@@ -177,9 +177,9 @@ func keys(m map[string]any) map[string]bool {
 }
 
 func TestMPRISProperties(t *testing.T) {
-	r := newRig(t, Options{AppName: "Swara", DesktopEntry: "swara", ArtworkPath: func(u string) string {
+	r := newRig(t, Options{AppName: "Flow", DesktopEntry: "flow", ArtworkPath: func(u string) string {
 		if strings.HasPrefix(u, "/artwork/") {
-			return "/var/cache/swara/art/abc 512.jpg"
+			return "/var/cache/flow/art/abc 512.jpg"
 		}
 		return ""
 	}})
@@ -189,7 +189,7 @@ func TestMPRISProperties(t *testing.T) {
 	if err := r.player.Call(dbusProps+".GetAll", 0, mprisRoot).Store(&root); err != nil {
 		t.Fatal(err)
 	}
-	if root["Identity"].Value() != "Swara" || root["DesktopEntry"].Value() != "swara" ||
+	if root["Identity"].Value() != "Flow" || root["DesktopEntry"].Value() != "flow" ||
 		root["CanRaise"].Value() != true || root["CanQuit"].Value() != true || root["HasTrackList"].Value() != false {
 		t.Errorf("root = %v", root)
 	}
@@ -217,9 +217,9 @@ func TestMPRISProperties(t *testing.T) {
 	}
 	md = r.get(mprisPlayer, "Metadata").(map[string]dbus.Variant)
 	want := map[string]any{
-		"mpris:trackid":     dbus.ObjectPath("/swara/track/local_3atrack_3a7"),
+		"mpris:trackid":     dbus.ObjectPath("/flow/track/local_3atrack_3a7"),
 		"mpris:length":      int64(617_000_000),
-		"mpris:artUrl":      "file:///var/cache/swara/art/abc%20512.jpg",
+		"mpris:artUrl":      "file:///var/cache/flow/art/abc%20512.jpg",
 		"xesam:title":       "Sinnerman",
 		"xesam:artist":      []string{"Nina Simone"},
 		"xesam:album":       "Pastel Blues",
@@ -277,7 +277,7 @@ func TestMPRISProperties(t *testing.T) {
 	md2 := changed["Metadata"].(map[string]dbus.Variant)
 	if len(changed) != 1 || md2["mpris:artUrl"].Value() != "https://i.scdn.co/image/ab67" ||
 		md2["xesam:url"].Value() != "https://open.spotify.com/track/6rqhFgbbKwnb9MLmUQDhG6" ||
-		md2["mpris:trackid"].Value() != dbus.ObjectPath("/swara/track/spotify_3atrack_3a6rqhFgbbKwnb9MLmUQDhG6") {
+		md2["mpris:trackid"].Value() != dbus.ObjectPath("/flow/track/spotify_3atrack_3a6rqhFgbbKwnb9MLmUQDhG6") {
 		t.Errorf("changed = %v", changed)
 	}
 
@@ -293,7 +293,7 @@ func TestMPRISProperties(t *testing.T) {
 }
 
 func TestMPRISSeeked(t *testing.T) {
-	r := newRig(t, Options{AppName: "Swara"})
+	r := newRig(t, Options{AppName: "Flow"})
 	tr := track("local:track:7", "Sinnerman")
 	r.session.Update(playing(tr, 5000, r.clock.Load()))
 	r.changed()
@@ -313,7 +313,7 @@ func TestMPRISSeeked(t *testing.T) {
 }
 
 func TestMPRISCommands(t *testing.T) {
-	r := newRig(t, Options{AppName: "Swara"})
+	r := newRig(t, Options{AppName: "Flow"})
 	r.session.Update(playing(track("local:track:7", "Sinnerman"), 5000, r.clock.Load()))
 	r.changed()
 
@@ -335,13 +335,13 @@ func TestMPRISCommands(t *testing.T) {
 	if got, want := r.command(), (Command{Kind: CmdSeekBy, OffsetMs: -10_000}); got != want {
 		t.Errorf("Seek -> %+v", got)
 	}
-	current := dbus.ObjectPath("/swara/track/local_3atrack_3a7")
+	current := dbus.ObjectPath("/flow/track/local_3atrack_3a7")
 	r.call("SetPosition", current, int64(90_000_000))
 	if got, want := r.command(), (Command{Kind: CmdSeekTo, PositionMs: 90_000}); got != want {
 		t.Errorf("SetPosition -> %+v", got)
 	}
 	// Late or impossible requests are dropped, as the specification says.
-	r.call("SetPosition", dbus.ObjectPath("/swara/track/local_3atrack_3a6"), int64(1_000_000))
+	r.call("SetPosition", dbus.ObjectPath("/flow/track/local_3atrack_3a6"), int64(1_000_000))
 	r.noCommand("SetPosition for another track")
 	r.call("SetPosition", current, int64(-1))
 	r.noCommand("SetPosition before the start")
@@ -412,7 +412,7 @@ func TestMPRISCommands(t *testing.T) {
 }
 
 func TestMPRISIntrospection(t *testing.T) {
-	r := newRig(t, Options{AppName: "Swara"})
+	r := newRig(t, Options{AppName: "Flow"})
 	node, err := introspect.Call(r.player)
 	if err != nil {
 		t.Fatal(err)
@@ -449,7 +449,7 @@ func TestMPRISIntrospection(t *testing.T) {
 }
 
 func TestMPRISNameAndClose(t *testing.T) {
-	r := newRig(t, Options{AppName: "Swara"})
+	r := newRig(t, Options{AppName: "Flow"})
 	hasOwner := func(name string) bool {
 		var owned bool
 		if err := r.client.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
@@ -501,7 +501,7 @@ func TestMPRISSecondInstance(t *testing.T) {
 func TestNewOnTheSessionBus(t *testing.T) {
 	address := startBus(t)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", address)
-	s, err := New(Options{AppName: "Swara", DesktopEntry: "swara", Logger: quiet()})
+	s, err := New(Options{AppName: "Flow", DesktopEntry: "flow", Logger: quiet()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestNewOnTheSessionBus(t *testing.T) {
 	if err := client.Object(mprisName, mprisPath).Call(dbusProps+".Get", 0, mprisRoot, "Identity").Store(&identity); err != nil {
 		t.Fatal(err)
 	}
-	if identity.Value() != "Swara" {
+	if identity.Value() != "Flow" {
 		t.Errorf("Identity = %v", identity.Value())
 	}
 	if err := client.Object(mprisName, mprisPath).Call(mprisPlayer+".PlayPause", 0).Err; err != nil {
@@ -531,7 +531,7 @@ func TestNewOnTheSessionBus(t *testing.T) {
 }
 
 func TestMPRISWithoutBus(t *testing.T) {
-	_, err := openMPRIS(Options{Logger: quiet()}, func(Command) {}, "unix:path=/nonexistent/swara-test-bus", time.Now)
+	_, err := openMPRIS(Options{Logger: quiet()}, func(Command) {}, "unix:path=/nonexistent/flow-test-bus", time.Now)
 	if err == nil {
 		t.Fatal("no bus must be an error, not a silent session")
 	}
@@ -539,10 +539,10 @@ func TestMPRISWithoutBus(t *testing.T) {
 
 func TestTrackPath(t *testing.T) {
 	for id, want := range map[string]dbus.ObjectPath{
-		"local:track:42":                 "/swara/track/local_3atrack_3a42",
-		"spotify:track:6rqhFgbbKwnb9MLm": "/swara/track/spotify_3atrack_3a6rqhFgbbKwnb9MLm",
-		"weird/id with spaces-é":         "/swara/track/weird_2fid_20with_20spaces_2d_c3_a9",
-		"":                               "/swara/track/unknown",
+		"local:track:42":                 "/flow/track/local_3atrack_3a42",
+		"spotify:track:6rqhFgbbKwnb9MLm": "/flow/track/spotify_3atrack_3a6rqhFgbbKwnb9MLm",
+		"weird/id with spaces-é":         "/flow/track/weird_2fid_20with_20spaces_2d_c3_a9",
+		"":                               "/flow/track/unknown",
 	} {
 		got := trackPath(id)
 		if got != want || !got.IsValid() {

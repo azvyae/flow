@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/app"
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
+	"github.com/azvyae/flow/internal/app"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
 )
 
 // Exercise the same boundaries as a desktop session without an audio device.

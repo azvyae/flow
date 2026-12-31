@@ -4,13 +4,13 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // codecEntry describes one codec PipeWire can negotiate.
 type codecEntry struct {
 	id      string // PipeWire's codec name: profile suffix and api.bluez5.codec
-	label   string // what Swara shows
+	label   string // what Flow shows
 	pwLabel string // PipeWire's own description, as embedded in profile descriptions
 	kbps    int    // typical maximum for stereo music, 0 = no single honest figure
 }
@@ -53,7 +53,7 @@ var codecTable = []codecEntry{
 	{"opus_g", "Opus", "Opus", 0},
 	{"lc3", "LC3", "LC3", 248},
 	// Call codecs. They are never offered for music, but a headset in
-	// "headset" mode really is using one of them, and Swara says so.
+	// "headset" mode really is using one of them, and Flow says so.
 	{"cvsd", "CVSD", "CVSD", 0},
 	{"msbc", "mSBC", "MSBC", 0},
 	{"lc3_swb", "LC3-SWB", "LC3-SWB", 0},

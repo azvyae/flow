@@ -9,7 +9,7 @@ package output
 
 // cgo cannot take the address of a field of a C struct that holds atomics
 // cleanly from Go, so the few direct calls go through these helpers.
-static void sw_set_gain(struct sw_stream *s, double g) { swara_rt_set_gain(&s->rt, g); }
+static void sw_set_gain(struct sw_stream *s, double g) { flow_rt_set_gain(&s->rt, g); }
 static void sw_lock(struct sw_conn *c) { pw_thread_loop_lock(c->loop); }
 static void sw_unlock(struct sw_conn *c) { pw_thread_loop_unlock(c->loop); }
 static int sw_is_gone(struct sw_conn *c) { return c->gone; }
@@ -27,8 +27,8 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // pipewire is the Linux backend: one connection to the PipeWire daemon,
@@ -55,7 +55,7 @@ func newSystem() (Backend, error) {
 	if conn == nil {
 		syscall.Close(fds[0])
 		syscall.Close(fds[1])
-		return nil, fmt.Errorf("%w: %s (Swara needs PipeWire; there is no ALSA or PulseAudio fallback)",
+		return nil, fmt.Errorf("%w: %s (Flow needs PipeWire; there is no ALSA or PulseAudio fallback)",
 			ErrNoAudioSystem, C.GoString(errbuf))
 	}
 	b := &pipewire{
@@ -352,7 +352,7 @@ func (s *pwStream) connect(target string, exclusive bool) error {
 	if exclusive {
 		cfg.exclusive = 1
 	}
-	cfg.ring_state = (*C.struct_swara_ring_state)(s.state)
+	cfg.ring_state = (*C.struct_flow_ring_state)(s.state)
 	cfg.ring_data = (*C.int32_t)(s.data)
 	cfg.ring_mask = C.uint64_t(s.samples - 1)
 

@@ -14,8 +14,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // config is the ALACSpecificConfig that travels in the 'alac' box.
@@ -130,7 +130,7 @@ func codecName(format string) string {
 }
 
 // Probe describes the audio track of an MP4 file from its index. For a
-// codec Swara cannot decode it still returns what the index says, together
+// codec Flow cannot decode it still returns what the index says, together
 // with an error that wraps codec.ErrUnsupported.
 func Probe(rs io.ReadSeeker, size int64) (core.AudioFormat, time.Duration, error) {
 	t, err := readTrack(rs, false)

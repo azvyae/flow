@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 func breakTrack(t *testing.T, p *PlayerService, id string) {

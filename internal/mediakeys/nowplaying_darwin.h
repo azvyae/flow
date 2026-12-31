@@ -1,25 +1,25 @@
 // What the Go side tells the Objective-C side to show. Shared by
 // nowplaying_darwin.go and nowplaying_darwin.m so the two cannot drift apart.
 
-#ifndef SWARA_NOWPLAYING_DARWIN_H
-#define SWARA_NOWPLAYING_DARWIN_H
+#ifndef FLOW_NOWPLAYING_DARWIN_H
+#define FLOW_NOWPLAYING_DARWIN_H
 
 // Playback status.
 enum {
-	SwaraStopped = 0,
-	SwaraPlaying = 1,
-	SwaraPaused  = 2,
+	FlowStopped = 0,
+	FlowPlaying = 1,
+	FlowPaused  = 2,
 };
 
 // Commands sent back to Go.
 enum {
-	SwaraCommandPlay = 0,
-	SwaraCommandPause,
-	SwaraCommandToggle,
-	SwaraCommandStop,
-	SwaraCommandNext,
-	SwaraCommandPrevious,
-	SwaraCommandSeekTo, // value: position in seconds
+	FlowCommandPlay = 0,
+	FlowCommandPause,
+	FlowCommandToggle,
+	FlowCommandStop,
+	FlowCommandNext,
+	FlowCommandPrevious,
+	FlowCommandSeekTo, // value: position in seconds
 };
 
 typedef struct {
@@ -35,11 +35,11 @@ typedef struct {
 	const char *album;       // "" = none
 	const char *artworkFile; // path of an image file, "" = none
 	const char *artworkURL;  // https address of an image, "" = none
-} SwaraNowPlaying;
+} FlowNowPlaying;
 
 // All three return at once; the work happens on the main queue.
-void swaraNowPlayingStart(void);
-void swaraNowPlayingUpdate(const SwaraNowPlaying *info);
-void swaraNowPlayingStop(void);
+void flowNowPlayingStart(void);
+void flowNowPlayingUpdate(const FlowNowPlaying *info);
+void flowNowPlayingStop(void);
 
 #endif

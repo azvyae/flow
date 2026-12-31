@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 type settingsFile struct {
@@ -31,7 +31,7 @@ func LoadSpotifyConfig(path string) (core.SpotifyConfig, error) {
 }
 
 func readSettingsFile(path string) (settingsFile, error) {
-	file := settingsFile{Settings: core.Settings{Appearance: "auto", ResumeOnStart: true}}
+	file := settingsFile{Settings: core.Settings{Appearance: "auto", ResumeOnStart: true, CloseToTray: true}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return file, nil
@@ -88,7 +88,8 @@ func (s *SettingsService) Get() core.Settings {
 func (s *SettingsService) Update(next core.Settings) (core.Settings, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.update(next)
+	current, err := s.update(next)
+	return current, plain(err)
 }
 
 func (s *SettingsService) setOutputDevice(id string) error {
@@ -193,7 +194,7 @@ func writeSettingsFile(path string, file settingsFile) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create settings directory: %w", err)
 	}
-	temp, err := os.CreateTemp(dir, ".swara-settings-*")
+	temp, err := os.CreateTemp(dir, ".flow-settings-*")
 	if err != nil {
 		return fmt.Errorf("create settings file: %w", err)
 	}
@@ -206,23 +207,4 @@ func writeSettingsFile(path string, file settingsFile) error {
 		return fmt.Errorf("replace settings: %w", err)
 	}
 	return nil
-}
-
-// SettingsBindings exposes the settings calls available to the frontend.
-type SettingsBindings struct {
-	settings *SettingsService
-}
-
-// NewSettingsBindings wraps settings for Wails registration.
-func NewSettingsBindings(settings *SettingsService) *SettingsBindings {
-	return &SettingsBindings{settings: settings}
-}
-
-// Get returns the currently committed settings.
-func (b *SettingsBindings) Get() core.Settings { return b.settings.Get() }
-
-// Update validates, applies and persists the requested settings.
-func (b *SettingsBindings) Update(next core.Settings) (core.Settings, error) {
-	current, err := b.settings.Update(next)
-	return current, plain(err)
 }

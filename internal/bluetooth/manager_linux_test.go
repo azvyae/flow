@@ -428,7 +428,7 @@ func TestToolsMissing(t *testing.T) {
 	if err := m.SetCodec(ctx, headsetNode, "aac"); !errors.Is(err, ErrToolMissing) {
 		t.Errorf("SetCodec = %v", err)
 	}
-	if got := resolveTool("", "swara-no-such-tool"); got != "" {
+	if got := resolveTool("", "flow-no-such-tool"); got != "" {
 		t.Errorf("resolveTool = %q", got)
 	}
 	if got := resolveTool("/opt/pw/bin/pw-dump", "pw-dump"); got != "/opt/pw/bin/pw-dump" {
@@ -496,7 +496,7 @@ func TestSetCodecErrors(t *testing.T) {
 		t.Fatalf("pw-cli ran %d times for requests that cannot work", n)
 	}
 
-	// The headset refuses aptX HD; PipeWire falls back to SBC and Swara says so.
+	// The headset refuses aptX HD; PipeWire falls back to SBC and Flow says so.
 	fake.set(func() { fake.refuse = "aptx_hd" })
 	err := m.SetCodec(ctx, headsetNode, "aptx_hd")
 	if !errors.Is(err, ErrNotConfirmed) || !strings.Contains(err.Error(), "SBC") {

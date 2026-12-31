@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
-// This file turns pw-dump's JSON into the little Swara needs: the Bluetooth
+// This file turns pw-dump's JSON into the little Flow needs: the Bluetooth
 // devices, their profiles and codecs, and the nodes that play through them.
 // It has no build tag so its tests run on every system.
 //
@@ -103,7 +103,7 @@ func newGraph() *graph {
 }
 
 // readBatch reads one JSON array of objects from pw-dump and applies it. It
-// reports whether anything Swara shows has changed. io.EOF means the stream
+// reports whether anything Flow shows has changed. io.EOF means the stream
 // ended cleanly between two arrays.
 func readBatch(dec *json.Decoder, g *graph) (changed bool, err error) {
 	return readBatchWith(dec, g.apply)
@@ -428,7 +428,7 @@ func normalizeAddress(address string) string {
 }
 
 // Profile families that carry music to a headset. Headset (HSP/HFP) and
-// hearing aid profiles are left out: Swara reports them when they are active
+// hearing aid profiles are left out: Flow reports them when they are active
 // but does not offer to switch to them.
 var musicFamilies = []string{"a2dp-sink", "a2dp-duplex", "bap-sink", "bap-duplex"}
 
@@ -581,7 +581,7 @@ func ldacQualityValue(n *node, quality string) (int64, bool) {
 	return 0, false
 }
 
-// info builds what the frontend shows. canWrite says whether Swara is able to
+// info builds what the frontend shows. canWrite says whether Flow is able to
 // send changes at all (pw-cli is installed).
 func (g *graph) info(dev *device, n *node, canWrite bool) *core.BluetoothInfo {
 	out := &core.BluetoothInfo{Available: []core.BluetoothCodec{}}

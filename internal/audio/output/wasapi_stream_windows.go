@@ -11,8 +11,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 	"golang.org/x/sys/windows"
 )
 

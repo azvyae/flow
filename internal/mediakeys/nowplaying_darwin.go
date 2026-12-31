@@ -17,7 +17,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // macOS has one Now Playing centre per process, so there is one session at a
@@ -33,7 +33,7 @@ func New(opts Options) (Session, error) {
 		if !activeEmit.CompareAndSwap(nil, &emit) {
 			return nil, errors.New("mediakeys: macOS allows one Now Playing session per application")
 		}
-		C.swaraNowPlayingStart()
+		C.flowNowPlayingStart()
 		return &nowPlaying{opts: opts, emit: &emit}, nil
 	})
 }
@@ -64,9 +64,9 @@ func (n *nowPlaying) apply(v *view) {
 			C.free(unsafe.Pointer(s))
 		}
 	}()
-	info := C.SwaraNowPlaying{
+	info := C.FlowNowPlaying{
 		hasTrack:    flag(v.hasTrack),
-		status:      C.SwaraStopped,
+		status:      C.FlowStopped,
 		canNext:     flag(v.canNext),
 		canPrevious: flag(v.canPrevious),
 		canSeek:     flag(v.canSeek),
@@ -80,41 +80,41 @@ func (n *nowPlaying) apply(v *view) {
 	}
 	switch v.status {
 	case core.StatusPlaying:
-		info.status = C.SwaraPlaying
+		info.status = C.FlowPlaying
 	case core.StatusPaused, core.StatusBuffering:
-		info.status = C.SwaraPaused
+		info.status = C.FlowPaused
 	}
-	C.swaraNowPlayingUpdate(&info)
+	C.flowNowPlayingUpdate(&info)
 }
 
 func (n *nowPlaying) close() error {
 	activeEmit.CompareAndSwap(n.emit, nil)
-	C.swaraNowPlayingStop()
+	C.flowNowPlayingStop()
 	return nil
 }
 
-// swaraMediaCommand is called by the Objective-C handlers, on the main thread.
+// flowMediaCommand is called by the Objective-C handlers, on the main thread.
 //
-//export swaraMediaCommand
-func swaraMediaCommand(kind C.int, value C.double) {
+//export flowMediaCommand
+func flowMediaCommand(kind C.int, value C.double) {
 	emit := activeEmit.Load()
 	if emit == nil {
 		return
 	}
 	switch kind {
-	case C.SwaraCommandPlay:
+	case C.FlowCommandPlay:
 		(*emit)(Command{Kind: CmdPlay})
-	case C.SwaraCommandPause:
+	case C.FlowCommandPause:
 		(*emit)(Command{Kind: CmdPause})
-	case C.SwaraCommandToggle:
+	case C.FlowCommandToggle:
 		(*emit)(Command{Kind: CmdToggle})
-	case C.SwaraCommandStop:
+	case C.FlowCommandStop:
 		(*emit)(Command{Kind: CmdStop})
-	case C.SwaraCommandNext:
+	case C.FlowCommandNext:
 		(*emit)(Command{Kind: CmdNext})
-	case C.SwaraCommandPrevious:
+	case C.FlowCommandPrevious:
 		(*emit)(Command{Kind: CmdPrevious})
-	case C.SwaraCommandSeekTo:
+	case C.FlowCommandSeekTo:
 		if value >= 0 {
 			(*emit)(Command{Kind: CmdSeekTo, PositionMs: int64(float64(value) * 1000)})
 		}

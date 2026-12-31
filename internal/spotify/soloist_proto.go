@@ -155,7 +155,7 @@ type QueueChangedEvent struct {
 	Upcoming []QueueEntry
 }
 
-// ConnectionEvent is Swara's own: the WebSocket to Soloist opened or closed.
+// ConnectionEvent is Flow's own: the WebSocket to Soloist opened or closed.
 type ConnectionEvent struct{ Connected bool }
 
 func (AuthStateEvent) soloistEvent()       {}
@@ -215,7 +215,7 @@ func entityOr(e *Entity) Entity {
 }
 
 // event converts a decoded message into its Event, or nil for the two
-// answer types and for types this version of Swara does not know.
+// answer types and for types this version of Flow does not know.
 func (m *wireMessage) event() Event {
 	switch m.Type {
 	case "auth_state":

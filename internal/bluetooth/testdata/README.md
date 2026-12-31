@@ -34,7 +34,7 @@ Taken from <https://gitlab.freedesktop.org/pipewire/pipewire> at tag `1.6.2`:
 - `spa/plugins/bluez5/media-sink.c`, `impl_node_enum_params()`: the codec's
   PropInfo and Props come after the sink's own (`latencyOffsetNsec`).
 
-Params that depend on the codec and that Swara does not read (`EnumRoute`,
+Params that depend on the codec and that Flow does not read (`EnumRoute`,
 `Route`, `EnumFormat`, `Format`, `Latency`, `ProcessLatency`, `Tag`) were
 emptied instead of invented.
 
