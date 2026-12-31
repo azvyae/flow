@@ -5,10 +5,10 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"runtime"
 
 	"gioui.org/font"
-	"gioui.org/text"
 	"gioui.org/unit"
 )
 
@@ -103,15 +103,49 @@ var (
 	captionB   = style{11 + bump, font.SemiBold}
 )
 
-// typeface is the system's own interface font, first match wins.
-var typeface = func() font.Typeface {
-	switch runtime.GOOS {
-	case "darwin":
-		return ".AppleSystemUIFont, SF Pro Text, SF Pro, .SF NS, Helvetica Neue, sans-serif"
-	case "windows":
-		return "Segoe UI Variable Text, Segoe UI Variable, Segoe UI, sans-serif"
-	}
-	return "Adwaita Sans, Ubuntu Sans, Ubuntu, Noto Sans, Cantarell, sans-serif"
-}()
+// typeface is the interface font; newShaper sets it.
+var typeface font.Typeface = "sans-serif"
 
-func newShaper() *text.Shaper { return text.NewShaper() }
+// Gio blends in linear light, where a transparent grey looks lighter than in
+// the design. The palettes are written with ordinary alphas and corrected
+// here for the window background.
+func init() {
+	for _, p := range []*palette{&light, &dark} {
+		for _, c := range []*color.NRGBA{
+			&p.text, &p.text2, &p.text3, &p.disabled, &p.separator, &p.separatorStrong,
+			&p.fill, &p.fill2, &p.fill3, &p.stripe, &p.control, &p.controlBorder, &p.track, &p.trackFill,
+			&p.accentSoft, &p.focus, &p.dangerSoft, &p.edge,
+		} {
+			*c = linearAlpha(*c, p.bg)
+		}
+	}
+}
+
+func linear(v float64) float64 {
+	if v <= 0.04045 {
+		return v / 12.92
+	}
+	return math.Pow((v+0.055)/1.055, 2.4)
+}
+
+// linearAlpha changes c's alpha so that blending it over bg in linear light
+// gives the colour ordinary blending would.
+func linearAlpha(c, bg color.NRGBA) color.NRGBA {
+	if c.A == 0 || c.A == 255 {
+		return c
+	}
+	a := float64(c.A) / 255
+	var num, den float64
+	for _, x := range [][2]uint8{{c.R, bg.R}, {c.G, bg.G}, {c.B, bg.B}} {
+		fg, b := float64(x[0])/255, float64(x[1])/255
+		// Channels weigh in by how far apart the two colours are.
+		d := linear(fg) - linear(b)
+		num += (linear(b+(fg-b)*a) - linear(b)) * d
+		den += d * d
+	}
+	if den == 0 {
+		return c
+	}
+	c.A = uint8(min(1, max(0, num/den))*255 + 0.5)
+	return c
+}

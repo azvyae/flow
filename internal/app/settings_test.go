@@ -12,7 +12,7 @@ import (
 func TestSettingsDefaultsAndRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config", "settings.json")
 	initial, err := LoadSettings(path)
-	if err != nil || initial != (core.Settings{Appearance: "auto", ResumeOnStart: true}) {
+	if err != nil || initial != (core.Settings{Appearance: "auto", ResumeOnStart: true, CloseToTray: true}) {
 		t.Fatalf("load defaults = %+v, %v", initial, err)
 	}
 	var events []core.Settings
@@ -53,7 +53,7 @@ func TestLoadSettingsPartialAndMalformed(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"exclusive":true}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	want := core.Settings{Appearance: "auto", ResumeOnStart: true, Exclusive: true}
+	want := core.Settings{Appearance: "auto", ResumeOnStart: true, CloseToTray: true, Exclusive: true}
 	if got, err := LoadSettings(path); err != nil || got != want {
 		t.Fatalf("load partial settings = %+v, %v", got, err)
 	}
