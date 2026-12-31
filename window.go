@@ -55,19 +55,12 @@ func (sh *shell) request(change func(*windowRequests)) {
 	defer sh.mu.Unlock()
 	change(&sh.want)
 	if sh.window != nil {
-		// A compositor asks for no frames from a window that nobody can see, so
-		// what must work there cannot wait for one. Run may only be used
-		// outside the window's own goroutine.
-		w, want := sh.window, sh.want
-		switch {
-		case want.quit || want.close:
-			go w.Perform(system.ActionClose)
-		case want.show:
-			go w.Run(sh.comeForward)
-		}
 		sh.window.Invalidate()
 		// Gio drops Invalidate while it renders a frame, so ask once more.
 		time.AfterFunc(50*time.Millisecond, sh.window.Invalidate)
+	}
+	if sh.window != nil && (sh.want.quit || sh.want.close || sh.want.show) {
+		time.AfterFunc(hiddenAfter, sh.nudge)
 	}
 	select {
 	case sh.wake <- struct{}{}:
@@ -75,7 +68,27 @@ func (sh *shell) request(change func(*windowRequests)) {
 	}
 }
 
-// comeForward raises a covered window. It runs on the window's thread.
+// hiddenAfter is when a request that no frame has picked up is taken to be
+// waiting for one that will not come.
+const hiddenAfter = 400 * time.Millisecond
+
+// nudge carries out what is still wanted from a window that nobody can see: a
+// Wayland compositor asks for no frames then, and Gio delivers no event.
+func (sh *shell) nudge() {
+	sh.mu.Lock()
+	w, want := sh.window, sh.want
+	sh.mu.Unlock()
+	switch {
+	case w == nil:
+	case want.quit || want.close:
+		w.Perform(system.ActionClose)
+		w.Invalidate()
+	case want.show:
+		w.Run(sh.comeForward)
+	}
+}
+
+// comeForward raises a covered window, which then gets frames again.
 func (sh *shell) comeForward() {
 	sh.mu.Lock()
 	parent := sh.parent
@@ -282,6 +295,17 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 	for {
 		switch e := w.Event().(type) {
 		case gio.ViewEvent:
+			if wayland && quitting && !e.Valid() {
+				// The window is gone. Asking Gio for the event that says so
+				// makes it open another one first.
+				sh.mu.Lock()
+				sh.window, sh.parent = nil, desktop.Parent{}
+				sh.mu.Unlock()
+				native.CloseActivation(true)
+				sh.ui.Attach(nil)
+				sh.geometry.save()
+				return exitApp, nil
+			}
 			parent, wl := nativeParent(w, e)
 			if wl && !wayland {
 				wayland = true
