@@ -1,0 +1,20 @@
+{
+    "name": "flow-web",
+    "private": true,
+    "type": "module",
+    "description": "The website of Flow at flow.azvya.dev",
+    "license": "MIT",
+    "scripts": {
+        "build": "bun scripts/build.ts",
+        "deploy": "node node_modules/wrangler/bin/wrangler.js deploy",
+        "dev": "bun --watch scripts/dev.ts",
+        "format": "biome check --write .",
+        "lint": "biome check .",
+        "pictures": "scripts/pictures.sh",
+        "test": "bun test"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.5.0",
+        "wrangler": "^4.177.0"
+    }
+}

@@ -1,0 +1,294 @@
+package ui
+
+// Takes the website's pictures of the interface. scripts/pictures.sh lays this
+// file over internal/ui for one test run; it is never part of the package.
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
+
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
+)
+
+// Invented records: the title, the artist, the year, and how to draw the cover.
+var siteAlbums = []struct {
+	title, artist string
+	year          int
+	draw          func(x, y float64) uint32
+}{
+	{"Harbour Lights", "Paper Harbours", 2021, func(x, y float64) uint32 {
+		if y > .62 {
+			if math.Mod(y*26, 1) < .35 && math.Abs(x-.5) < .42-(y-.62) {
+				return 0xf6b48a
+			}
+			return 0x1d2b4f
+		}
+		if math.Hypot(x-.5, y-.62) < .24 {
+			return 0xf6b48a
+		}
+		return 0x33477d
+	}},
+	{"Low Tide Radio", "Second Winter", 2018, func(x, y float64) uint32 {
+		c := []uint32{0xe9e2d2, 0x9fb8b5, 0x4f7f86, 0x24505c}
+		return c[min(3, max(0, int(y*5.2-1.1+.35*math.Sin(x*7+y*5))))]
+	}},
+	{"The Glass Orchard", "Ines Varga Trio", 2015, func(x, y float64) uint32 {
+		i, j := math.Floor(x*4), math.Floor(y*4)
+		if math.Hypot(x*4-i-.5, y*4-j-.5) < .36 {
+			return []uint32{0xc8452f, 0xe39a3b, 0x2f5d50}[int(i*2+j)%3]
+		}
+		return 0xf1e9da
+	}},
+	{"Slow Weather", "Marrow and Salt", 2023, func(x, y float64) uint32 {
+		if math.Mod((x+y)*7, 1) < .5 {
+			return 0xd9d4ea
+		}
+		return 0x6b5fa3
+	}},
+	{"Night Ferry", "Night Ferry", 2019, func(x, y float64) uint32 {
+		if math.Hypot(x-.68, y-.3) < .11 {
+			return 0xf3ead0
+		}
+		if y > .7+.03*math.Sin(x*22) {
+			return 0x0f3b46
+		}
+		return 0x12161f
+	}},
+	{"Fifth Floor", "Small Hours", 2012, func(x, y float64) uint32 {
+		i, j := int(x*6), int(y*8)
+		if math.Mod(x*6, 1) > .22 && math.Mod(y*8, 1) > .3 && (i*5+j*3)%7 < 2 {
+			return 0xffd27a
+		}
+		if math.Mod(x*6, 1) > .22 && math.Mod(y*8, 1) > .3 {
+			return 0x3a2f45
+		}
+		return 0x2a2133
+	}},
+	{"Honeycomb", "Tala Wijaya", 2024, func(x, y float64) uint32 {
+		r := math.Hypot(x-.5, y+.1)
+		return []uint32{0xf4c14d, 0xe8963a, 0xf7ead0, 0xb5532e}[int(r*9)%4]
+	}},
+	{"Undertow", "Paper Harbours", 2017, func(x, y float64) uint32 {
+		d := math.Abs(y - .5 - .2*math.Sin(x*9.4))
+		if d < .07 {
+			return 0xf2efe8
+		}
+		if d < .15 {
+			return 0xe2725b
+		}
+		return 0x26454d
+	}},
+	{"Static Bloom", "The Meridians", 2020, func(x, y float64) uint32 {
+		a, r := math.Atan2(y-.5, x-.5), math.Hypot(x-.5, y-.5)
+		if r < .07 {
+			return 0xf5d565
+		}
+		if r < .2+.17*math.Abs(math.Cos(a*4)) {
+			return 0xe9a0b4
+		}
+		return 0x3d5a45
+	}},
+	{"Coastline", "Second Winter", 2022, func(x, y float64) uint32 {
+		if x < .5+.12*math.Sin(y*6)+.05*math.Sin(y*17) {
+			return 0xd8b98a
+		}
+		if x < .56+.12*math.Sin(y*6)+.05*math.Sin(y*17) {
+			return 0xf4efe3
+		}
+		return 0x3f8fa3
+	}},
+	{"Lantern Songs", "Ines Varga Trio", 2009, func(x, y float64) uint32 {
+		if math.Abs(x-.5) < .2 && math.Abs(y-.5) < .3 {
+			if math.Mod(y*20, 1) < .2 {
+				return 0x9c2f24
+			}
+			return 0xe05a3c
+		}
+		return 0xf0dcc0
+	}},
+	{"Homeward", "Tala Wijaya", 2016, func(x, y float64) uint32 {
+		if y > .3+math.Abs(x-.5)*.9 && y < .82 {
+			if math.Abs(x-.5) < .08 && y > .6 {
+				return 0xf0c96b
+			}
+			return 0x27364a
+		}
+		return 0xa9c2c9
+	}},
+	{"Afterimage", "Small Hours", 2014, func(x, y float64) uint32 {
+		a, b := math.Hypot(x-.4, y-.45) < .27, math.Hypot(x-.6, y-.55) < .27
+		switch {
+		case a && b:
+			return 0x2b2d42
+		case a:
+			return 0xef6f6c
+		case b:
+			return 0x56a3a6
+		}
+		return 0xf3f0ea
+	}},
+	{"Salt Maps", "Marrow and Salt", 2011, func(x, y float64) uint32 {
+		h := math.Sin(x*5+1) + math.Cos(y*6) + .5*math.Sin((x+y)*9)
+		if math.Mod(h*4+20, 1) < .14 {
+			return 0x46606b
+		}
+		return 0xe4e0d3
+	}},
+	{"Meridian", "The Meridians", 2025, func(x, y float64) uint32 {
+		if x < .5 {
+			return 0x1f3a5f
+		}
+		if math.Hypot(x-.5, y-.5) < .3 {
+			return 0xf0a03c
+		}
+		return 0xede6d6
+	}},
+}
+
+var siteSongs = []string{"First Boat Out", "Copper Wire", "Every Window Lit", "Small Rain", "Long Way Round", "Postcards", "North Pier", "The Quiet Half", "Paper Moon Hotel", "Last Bell", "Open Water", "Carry the Chairs"}
+
+func siteCover(draw func(x, y float64) uint32) []byte {
+	const n, fine = 600, 3
+	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	for y := range n {
+		for x := range n {
+			var r, g, b uint32
+			for i := range fine * fine {
+				c := draw((float64(x)+float64(i%fine)/fine)/n, (float64(y)+float64(i/fine)/fine)/n)
+				r, g, b = r+c>>16, g+c>>8&255, b+c&255
+			}
+			img.SetRGBA(x, y, color.RGBA{uint8(r / 9), uint8(g / 9), uint8(b / 9), 255})
+		}
+	}
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95})
+	return buf.Bytes()
+}
+
+func siteLibrary(t *testing.T, s *stage) {
+	t.Helper()
+	folders, err := s.u.b.Library.Folders()
+	if err != nil || len(folders) != 1 {
+		t.Fatal(folders, err)
+	}
+	old, _ := filepath.Glob(filepath.Join(folders[0].Path, "*"))
+	for _, dir := range old {
+		_ = os.RemoveAll(dir)
+	}
+	for i, a := range siteAlbums {
+		cover := siteCover(a.draw)
+		for n := range 10 {
+			spec := tagtest.Spec{Title: siteSongs[(i*5+n*7)%len(siteSongs)], Artists: []string{a.artist}, AlbumArtists: []string{a.artist}, Album: a.title, Track: n + 1, TrackTotal: 10, Date: fmt.Sprint(a.year), Picture: cover}
+			data, err := tagtest.Build(".flac", spec)
+			p := filepath.Join(folders[0].Path, a.title, fmt.Sprintf("%02d.flac", n+1))
+			if err == nil {
+				err = os.MkdirAll(filepath.Dir(p), 0o755)
+			}
+			if err == nil {
+				err = os.WriteFile(p, data, 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s.u.b.Library.Rescan()
+	for range 100 {
+		s.settle()
+		if page, err := s.u.b.Library.Albums(core.ListQuery{Limit: 50}); err == nil && page.Total == len(siteAlbums) {
+			break
+		}
+	}
+	// Enough playlists for the list to fill the sidebar, as it does in use.
+	for _, name := range []string{"Rainy commute", "Sunday kitchen", "Focus, no words", "Late trains", "Live recordings", "Vinyl transfers", "Dad’s tapes", "For the drive", "New in December", "Piano", "Sleep", "Test tracks", "Acoustic", "Before coffee", "Slow Fridays", "Walking home"} {
+		if _, err := s.u.b.Library.CreatePlaylist(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.settle()
+}
+
+func TestSitePictures(t *testing.T) {
+	s := newStage(t, 1)
+	s.scale = 2
+	s.u.reduced = true
+	siteLibrary(t, s)
+	var night core.Album
+	page, err := s.u.b.Library.Albums(core.ListQuery{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range page.Items {
+		if a.Title == "Undertow" {
+			night = a
+		}
+	}
+	dac := core.OutputDevice{ID: "dac", Name: "USB DAC", Kind: "usb", IsDefault: true, SampleRates: []int{44100, 48000, 88200, 96000, 176400, 192000}, MaxBitDepth: 24}
+	album, err := s.u.b.Library.Album(night.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, theme := range []string{"light", "dark"} {
+		s.u.settings.Appearance = theme
+		s.u.settings.Exclusive = true
+		s.u.applyTheme()
+		play := func() {
+			s.u.state = core.PlaybackState{
+				Source: core.SourceLocal, Status: core.StatusPlaying, Track: &album.Tracks[2],
+				PositionMs: 84000, PositionAt: time.Now().UnixMilli(), DurationMs: 244000, Volume: 1,
+				CanNext: true, CanPrevious: true, CanSeek: true,
+				SignalPath: core.SignalPath{
+					Source: album.Tracks[2].Format, BitPerfect: true, Quality: "hires", Device: dac,
+					Output: core.OutputFormat{SampleRate: 96000, BitDepth: 24, Channels: 2, Exclusive: true},
+				},
+			}
+		}
+		play()
+		s.u.goTo("album", album.ID)
+		s.settle()
+		// The fixture gives every song the same length.
+		shown := &s.u.details.album.val
+		shown.DurationMs = 0
+		for i := range shown.rows {
+			shown.rows[i].track.DurationMs = int64(150000 + i*47000%173000)
+			shown.DurationMs += shown.rows[i].track.DurationMs
+		}
+		play()
+		s.picture("songs-" + theme)
+		s.u.goTo("albums", "")
+		s.settle()
+		play()
+		s.picture("library-" + theme)
+		s.click(690, 26) // the format badge opens the signal path
+		play()
+		s.picture("player-" + theme)
+		s.u.dialog = nil
+		s.key("⎋", 0)
+		// Away from the badge, or its tooltip is in the next picture.
+		s.router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(2, 2), Time: time.Duration(time.Now().UnixNano())})
+		s.settle()
+
+		s.u.settings.Exclusive = false
+		s.u.settings.Equalizer = core.Equalizer{On: true, Gains: [6]float64{5, 3.5, 0, -2, 1.5, 4}}
+		s.u.settings.CrossfadeSeconds = 5
+		s.u.openSettings("sound")
+		s.settle()
+		play()
+		s.picture("equalizer-" + theme)
+		s.u.dialog = nil
+		s.u.settings.Equalizer, s.u.settings.CrossfadeSeconds = core.Equalizer{}, 0
+		s.settle()
+	}
+}

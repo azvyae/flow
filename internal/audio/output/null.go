@@ -39,10 +39,14 @@ func (Null) Open(_ context.Context, cfg Config) (Stream, error) {
 	}
 	rb := ring.New(cfg.bufferFrames(), cfg.Format.Channels)
 	enc := Natural(cfg.Format)
+	render := NewRenderer(rb, cfg.Format, enc)
+	if cfg.FadeIn {
+		render.FadeIn()
+	}
 	return &nullStream{
 		cfg:    cfg,
 		ring:   rb,
-		render: NewRenderer(rb, cfg.Format, enc),
+		render: render,
 		events: make(chan Event, 1),
 	}, nil
 }

@@ -353,6 +353,18 @@ func (s *pwStream) connect(target string, exclusive bool) error {
 	if exclusive {
 		cfg.exclusive = 1
 	}
+	if s.cfg.FadeIn {
+		cfg.fade_in = 1
+	}
+	// A tenth of a second per cycle is plenty for music and keeps the
+	// realtime thread asleep most of the time; the graph clamps it. An
+	// equalizer has to follow the user's finger, so there half of that is the
+	// most. With PipeWire's default limit of 2048 frames both come out the
+	// same, which matters: a graph that changes its cycle can drop samples.
+	cfg.period = C.uint32_t(f.SampleRate / 10)
+	if s.cfg.Processed {
+		cfg.period = C.uint32_t(f.SampleRate / 20)
+	}
 	cfg.ring_state = (*C.struct_flow_ring_state)(s.state)
 	cfg.ring_data = (*C.int32_t)(s.data)
 	cfg.ring_mask = C.uint64_t(s.samples - 1)
@@ -403,6 +415,14 @@ func (s *pwStream) Ring() *ring.Buffer    { return s.rb }
 func (s *pwStream) Events() <-chan Event  { return s.events }
 func (s *pwStream) Need() <-chan struct{} { return nil }
 func (s *pwStream) Wake()                 {}
+
+// Quantum implements Quantumer.
+func (s *pwStream) Quantum() int {
+	if !s.alive() {
+		return 0
+	}
+	return int(C.sw_stream_quantum(s.c))
+}
 
 func (s *pwStream) alive() bool {
 	s.mu.Lock()
@@ -534,6 +554,10 @@ func (s *pwStream) Info() Info {
 // leave the samples alone.
 func (s *pwStream) info(f *C.struct_sw_facts) Info {
 	src := s.cfg.Format
+	if bits := s.cfg.SourceBits; bits > 0 && bits <= 24 {
+		// Integers the player carries as floats, which hold them exactly.
+		src.Float, src.BitDepth = false, bits
+	}
 	_, def := "", ""
 	if f.have_sink != 0 {
 		_, def = s.b.snapshot()

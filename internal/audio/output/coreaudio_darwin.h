@@ -9,6 +9,8 @@ struct ca_stream;
 
 struct ca_config {
 	uint32_t rate, channels, bits, is_float;
+	uint32_t processed; // integer formats of 24 bits or more will do too
+	uint32_t fade_in;
 	struct flow_ring_state *ring_state;
 	int32_t *ring_data;
 	uint64_t ring_mask;

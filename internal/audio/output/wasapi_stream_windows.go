@@ -279,7 +279,7 @@ func wasapiOpen(ctx context.Context, s *wasapiStream, cfg Config) (*wasapiPlayba
 	var client *wasapiObject
 	var layout wasapiLayout
 	if cfg.Exclusive {
-		client, layout, err = wasapiOpenExclusive(ctx, device, cfg.Format)
+		client, layout, err = wasapiOpenExclusive(ctx, device, cfg.Format, cfg.Processed)
 		if err == nil {
 			info.Exclusive = true
 			endpoint = wasapiFormat{cfg.Format.SampleRate, cfg.Format.Channels, layout.validBits}
@@ -357,6 +357,9 @@ func wasapiOpen(ctx context.Context, s *wasapiStream, cfg Config) (*wasapiPlayba
 		enc = S24 // dither at the actual precision, then left-align the words
 	}
 	s.render = NewRenderer(s.rb, cfg.Format, enc)
+	if cfg.FadeIn {
+		s.render.FadeIn()
+	}
 	bufferDuration := time.Duration(capacity) * time.Second / time.Duration(cfg.Format.SampleRate)
 	period := min(10*time.Millisecond, max(time.Millisecond, bufferDuration/4))
 	return &wasapiPlayback{
@@ -365,9 +368,9 @@ func wasapiOpen(ctx context.Context, s *wasapiStream, cfg Config) (*wasapiPlayba
 	}, nil
 }
 
-func wasapiOpenExclusive(ctx context.Context, device *wasapiObject, src Format) (*wasapiObject, wasapiLayout, error) {
+func wasapiOpenExclusive(ctx context.Context, device *wasapiObject, src Format, processed bool) (*wasapiObject, wasapiLayout, error) {
 	unsupported := fmt.Errorf("the endpoint does not accept %v in exclusive mode", src)
-	for _, layout := range wasapiExclusiveLayouts(src) {
+	for _, layout := range wasapiExclusiveLayouts(src, processed) {
 		if err := ctx.Err(); err != nil {
 			return nil, wasapiLayout{}, err
 		}

@@ -55,7 +55,7 @@ func wire(lifetime context.Context, sh *shell) error {
 		cancel()
 		return fmt.Errorf("open library: %w", err)
 	}
-	local, err := audio.NewPlayer(audio.Options{Device: initial.OutputDeviceID, Exclusive: initial.Exclusive, Logger: sh.logger})
+	local, err := audio.NewPlayer(audio.Options{Device: initial.OutputDeviceID, Exclusive: initial.Exclusive, Equalizer: initial.Equalizer, Crossfade: app.Crossfade(initial), Logger: sh.logger})
 	if err != nil {
 		cancel()
 		lib.Close()
@@ -101,7 +101,9 @@ func wire(lifetime context.Context, sh *shell) error {
 		// A locked keychain or slow Soloist must not hold up the window.
 		go remote.Configure(ctx, account)
 	}
-	player := app.NewPlayerService(ctx, lib, local, app.NewSpotifySwitch(ctx, remote), emit)
+	player := app.NewPlayerService(ctx, lib, local, remote.Player(), emit)
+	sound := app.NewSpotifySound(ctx, remote, settings.Get, player.SetSpotifyShaped)
+	settings.OnChange(sound.Refresh)
 	sh.settings, sh.player = settings, player
 	sh.ui = ui.New(ui.Backend{
 		Player: player, Library: app.NewLibraryService(ctx, lib, pick(true), emit),
@@ -153,7 +155,7 @@ func wire(lifetime context.Context, sh *shell) error {
 
 		cancel()
 		sh.stopMediaKeys()
-		for _, closeService := range []func() error{player.Stop, remote.Close, local.Close, lib.Close} {
+		for _, closeService := range []func() error{player.Stop, sound.Wait, remote.Close, local.Close, lib.Close} {
 			if err := closeService(); err != nil {
 				sh.logger.Warn("shutdown", "error", err)
 			}

@@ -3,7 +3,7 @@
 <component type="desktop-application">
   <id>dev.azvya.flow</id>
   <name>Flow</name>
-  <summary>Lossless music player for Spotify and local files</summary>
+  <summary>Audio player for Spotify and local files</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <developer id="dev.azvya">
@@ -16,7 +16,7 @@
     </p>
     <ul>
       <li>Local library: FLAC, ALAC, WAV, AIFF, MP3 and Ogg Vorbis, with gapless playback</li>
-      <li>Spotify, including Spotify Lossless, with your own Spotify app, your own copy of Spotify Soloist and a Premium account</li>
+      <li>Spotify, with your own Spotify app, your own copy of Spotify Soloist and a Premium account</li>
       <li>A signal path view: the source format, what reaches the device, and the Bluetooth codec</li>
       <li>LDAC selection for Bluetooth devices through PipeWire</li>
     </ul>

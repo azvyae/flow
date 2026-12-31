@@ -21,9 +21,6 @@ func TestSpotifySetupSteps(t *testing.T) {
 		st   core.SpotifyStatus
 		want setupStep
 	}{
-		{"player", core.SpotifyStatus{Configured: true, LoggedIn: true, User: user}, stepPlayer},
-		{"app", core.SpotifyStatus{Configured: true, LoggedIn: true, User: user, Player: "app"}, stepApp},
-		{"app-done", core.SpotifyStatus{Configured: true, LoggedIn: true, User: user, Player: "app", AppFound: true}, stepDone},
 		{"client", core.SpotifyStatus{}, stepClient},
 		{"signin", core.SpotifyStatus{Configured: true, ClientID: "a"}, stepSignIn},
 		{"key", core.SpotifyStatus{Configured: true, LoggedIn: true, User: user, SoloistFound: true, SoloistExpiresAt: soon}, stepKey},
@@ -32,11 +29,7 @@ func TestSpotifySetupSteps(t *testing.T) {
 		{"soloist", core.SpotifyStatus{Configured: true, LoggedIn: true, User: user}, stepSoloist},
 	} {
 		s.u.spotify = c.st
-		s.u.settings.SpotifyPlayer = "soloist"
-		if c.st.Player != "" || c.want == stepPlayer {
-			s.u.settings.SpotifyPlayer = c.st.Player
-		}
-		if got := s.u.spotifySetup.step(c.st, s.u.settings.SpotifyPlayer); got != c.want {
+		if got := s.u.spotifySetup.step(c.st); got != c.want {
 			t.Errorf("%s: step %v, want %v", c.name, got, c.want)
 		}
 		s.frame()

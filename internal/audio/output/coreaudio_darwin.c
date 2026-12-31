@@ -366,7 +366,7 @@ static bool same_format(AudioStreamBasicDescription a, AudioStreamBasicDescripti
 static bool holds(AudioStreamBasicDescription f, const struct ca_config *cfg) {
 	uint32_t enc = encoding(f);
 	return enc && f.mSampleRate == cfg->rate && f.mChannelsPerFrame == cfg->channels &&
-	       (cfg->is_float ? enc == FLOW_F32 :
+	       (cfg->is_float ? enc == FLOW_F32 || (cfg->processed && f.mBitsPerChannel >= 24) :
 		enc == FLOW_F32 ? cfg->bits <= 24 : cfg->bits <= f.mBitsPerChannel);
 }
 
@@ -528,7 +528,7 @@ static OSStatus open_exclusive(struct ca_stream *s, const struct ca_config *cfg,
 
 	s->direct_format = stream_format(s->direct_stream, kAudioStreamPropertyVirtualFormat);
 	s->rt.enc = encoding(s->direct_format);
-	s->rt.exact = 1;
+	s->rt.exact = !cfg->is_float || s->rt.enc == FLOW_F32;
 	s->graph_rate = s->direct_format.mSampleRate;
 	*op = "register the exclusive output callback";
 	return AudioDeviceCreateIOProcID(s->device, direct_render, s, &s->io);
@@ -738,6 +738,8 @@ struct ca_stream *ca_open(AudioDeviceID id, const struct ca_config *cfg, struct 
 	s->rt = (struct flow_rt){.st = cfg->ring_state, .data = cfg->ring_data, .mask = cfg->ring_mask,
 	                         .channels = cfg->channels, .src_bits = cfg->bits, .src_float = cfg->is_float};
 	flow_rt_init(&s->rt);
+	if (cfg->fade_in)
+		flow_rt_fade_in(&s->rt);
 	mach_timebase_info_data_t timebase;
 	mach_timebase_info(&timebase);
 	s->ticks_per_second = 1e9 * timebase.denom / timebase.numer;

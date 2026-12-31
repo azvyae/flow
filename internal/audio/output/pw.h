@@ -625,6 +625,8 @@ struct sw_stream_config {
 	uint32_t enc;           // FLOW_S16 ...
 	uint32_t exact;
 	int exclusive;
+	int fade_in;            // the first block rises from silence
+	uint32_t period;        // frames per cycle to ask for
 	int no_resample;        // set resample.disable on the stream
 	struct flow_ring_state *ring_state;
 	int32_t *ring_data;
@@ -680,6 +682,8 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	s->rt.enc = cfg->enc;
 	s->rt.exact = cfg->exact;
 	flow_rt_init(&s->rt);
+	if (cfg->fade_in)
+		flow_rt_fade_in(&s->rt);
 
 	props = pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "Music",
 	                          PW_KEY_NODE_NAME, "flow", PW_KEY_NODE_DESCRIPTION, "Flow", PW_KEY_MEDIA_NAME,
@@ -687,9 +691,7 @@ static struct sw_stream *sw_stream_open(struct sw_conn *c, const struct sw_strea
 	// Ask the graph to run at the file's rate. It does so only when the rate
 	// is among clock.allowed-rates and the device is not busy at another one.
 	pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%u", cfg->rate);
-	// A tenth of a second per cycle is plenty for music and keeps the
-	// realtime thread asleep most of the time; the graph clamps it.
-	pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%u/%u", cfg->rate / 10, cfg->rate);
+	pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%u/%u", cfg->period, cfg->rate);
 	if (cfg->target && cfg->target[0]) {
 		pw_properties_set(props, PW_KEY_TARGET_OBJECT, cfg->target);
 		// A chosen device that goes away must not be replaced behind the
@@ -841,6 +843,13 @@ static void sw_stream_facts(struct sw_stream *s, struct sw_facts *f) {
 		f->sink = sink->info;
 	}
 	pw_thread_loop_unlock(c->loop);
+}
+
+// Frames one cycle takes from the ring, 0 before the first cycle.
+static uint32_t sw_stream_quantum(struct sw_stream *s) {
+	uint64_t quantum = __atomic_load_n(&s->quantum, __ATOMIC_RELAXED);
+	uint32_t rate = __atomic_load_n(&s->graph_rate, __ATOMIC_RELAXED);
+	return rate ? (uint32_t)((quantum * s->rate + rate - 1) / rate) : 0;
 }
 
 static int sw_stream_set_active(struct sw_stream *s, int active) {

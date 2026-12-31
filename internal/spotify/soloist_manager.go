@@ -276,6 +276,7 @@ type Soloist struct {
 	infoKey    string // path, size and time of the inspected file
 	inspectErr error
 	running    bool
+	pid        int
 	endpoint   string
 	conn       *soloistConn
 	loggedIn   bool
@@ -402,6 +403,16 @@ func (m *Soloist) Close() error {
 		s.close()
 	}
 	return nil
+}
+
+// PID is the live process, 0 when there is none.
+func (m *Soloist) PID() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.running {
+		return 0
+	}
+	return m.pid
 }
 
 // Status returns a snapshot.
@@ -772,7 +783,7 @@ func (m *Soloist) runOnce(gen uint64, path string, opts Options, volume *int) ru
 	endpoint := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	m.set(func() {
 		m.state, m.lastErr = SoloistStarting, nil
-		m.running, m.endpoint = true, endpoint
+		m.running, m.endpoint, m.pid = true, endpoint, cmd.Process.Pid
 		m.starts++
 	})
 

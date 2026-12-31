@@ -67,7 +67,11 @@ func (u *UI) shell(gtx C) {
 	}
 	q := int(float64(gtx.Dp(queueWidth)) * u.qAnim.to(gtx, target, u.reduced))
 	y := top
+	if u.notice != "" && !gtx.Now.Before(u.noticeUntil) {
+		u.notice = ""
+	}
 	if u.notice != "" {
+		gtx.Execute(op.InvalidateCmd{At: u.noticeUntil})
 		y += u.drawNotice(gtx, rect(side, top, w-side-q, 0))
 	}
 	u.clipped(gtx, rect(side, y, w-side-q, h-y), func(gtx C) {

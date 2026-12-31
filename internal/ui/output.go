@@ -69,7 +69,11 @@ func (u *UI) drawOutput(gtx C, width int) int {
 	}
 	y += gtx.Dp(26)
 	y += u.paragraph(gtx, rect(x, y, w, 0), callout, u.th.text2, exclusiveHelp, text.Start)
-	return y + gtx.Dp(14)
+	y += gtx.Dp(12)
+	if u.button(gtx, "output/sound", rect(x, y, w, gtx.Dp(28)), "Equalizer and Crossfade…", "sliders-horizontal", buttonNormal, true) {
+		u.openSettings("sound")
+	}
+	return y + gtx.Dp(42)
 }
 
 // selectedOutput follows the preference even while playback is switching devices.

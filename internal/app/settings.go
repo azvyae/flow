@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/azvyae/flow/internal/audio"
 	"github.com/azvyae/flow/internal/core"
@@ -45,19 +47,7 @@ func readSettingsFile(path string) (settingsFile, error) {
 	if err := validateAppearance(file.Appearance); err != nil {
 		return settingsFile{}, err
 	}
-	if err := validateSpotifyPlayer(file.SpotifyPlayer); err != nil {
-		return settingsFile{}, err
-	}
 	return file, nil
-}
-
-func validateSpotifyPlayer(player string) error {
-	switch player {
-	case "", spotify.PlayerApp, spotify.PlayerSoloist:
-		return nil
-	default:
-		return fmt.Errorf("unknown Spotify player %q", player)
-	}
 }
 
 func validateAppearance(appearance string) error {
@@ -79,6 +69,15 @@ type SettingsService struct {
 	writeMu sync.Mutex
 	mu      sync.RWMutex
 	current core.Settings
+	changed func()
+}
+
+// OnChange registers a function that is called after every change. It must not
+// wait.
+func (s *SettingsService) OnChange(fn func()) {
+	s.mu.Lock()
+	s.changed = fn
+	s.mu.Unlock()
 }
 
 // NewSettingsService applies initial Soloist options. The local player should
@@ -86,9 +85,6 @@ type SettingsService struct {
 func NewSettingsService(path string, initial core.Settings, local *audio.Player, remote *spotify.Service, emit func(string, any)) *SettingsService {
 	s := &SettingsService{path: path, local: local, remote: remote, emit: emit, current: initial}
 	s.applySpotifyOptions(initial)
-	if remote != nil {
-		remote.SetPlayer(initial.SpotifyPlayer)
-	}
 	return s
 }
 
@@ -121,8 +117,12 @@ func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	if err := validateAppearance(next.Appearance); err != nil {
 		return before, err
 	}
-	if err := validateSpotifyPlayer(next.SpotifyPlayer); err != nil {
-		return before, err
+	next.CrossfadeSeconds = min(max(next.CrossfadeSeconds, 0), core.MaxCrossfade)
+	for i, gain := range next.Equalizer.Gains {
+		if math.IsNaN(gain) {
+			gain = 0
+		}
+		next.Equalizer.Gains[i] = min(max(gain, -core.MaxEqualizerGain), core.MaxEqualizerGain)
 	}
 	if before == next {
 		return before, nil
@@ -141,12 +141,13 @@ func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	if before.OutputDeviceID != next.OutputDeviceID || before.Exclusive != next.Exclusive || before.Normalization != next.Normalization {
 		s.applySpotifyOptions(next)
 	}
-	if before.SpotifyPlayer != next.SpotifyPlayer && s.remote != nil {
-		s.remote.SetPlayer(next.SpotifyPlayer)
-	}
 	s.mu.Lock()
 	s.current = next
+	changed := s.changed
 	s.mu.Unlock()
+	if changed != nil {
+		changed()
+	}
 	if s.emit != nil {
 		s.emit(core.EventSettings, next)
 	}
@@ -167,17 +168,36 @@ func (s *SettingsService) applyLocal(before, next core.Settings) error {
 			return errors.Join(fmt.Errorf("set exclusive mode: %w", err), s.restoreLocal(before, next))
 		}
 	}
+	if before.Equalizer != next.Equalizer {
+		if err := s.local.SetEqualizer(next.Equalizer); err != nil {
+			return errors.Join(fmt.Errorf("set the equalizer: %w", err), s.restoreLocal(before, next))
+		}
+	}
+	if before.CrossfadeSeconds != next.CrossfadeSeconds {
+		if err := s.local.SetCrossfade(Crossfade(next)); err != nil {
+			return errors.Join(fmt.Errorf("set the crossfade: %w", err), s.restoreLocal(before, next))
+		}
+	}
 	return nil
 }
+
+// Crossfade is the crossfade as the engine takes it.
+func Crossfade(s core.Settings) time.Duration { return time.Duration(s.CrossfadeSeconds) * time.Second }
 
 func (s *SettingsService) restoreLocal(before, next core.Settings) error {
 	if s.local == nil {
 		return nil
 	}
 	var err error
+	if before.Equalizer != next.Equalizer {
+		err = errors.Join(err, s.local.SetEqualizer(before.Equalizer))
+	}
+	if before.CrossfadeSeconds != next.CrossfadeSeconds {
+		err = errors.Join(err, s.local.SetCrossfade(Crossfade(before)))
+	}
 	if before.Exclusive != next.Exclusive {
 		if restoreErr := s.local.SetExclusive(before.Exclusive); restoreErr != nil {
-			err = fmt.Errorf("restore exclusive mode: %w", restoreErr)
+			err = errors.Join(err, fmt.Errorf("restore exclusive mode: %w", restoreErr))
 		}
 	}
 	if before.OutputDeviceID != next.OutputDeviceID {

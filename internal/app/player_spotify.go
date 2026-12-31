@@ -57,57 +57,6 @@ func checkSpotify(req core.PlayRequest) error {
 	return nil
 }
 
-// prepareSpotify brings up the Spotify app when it has to play. That can take
-// many seconds, so it happens before Play takes the lock: local music goes on
-// and every other command works meanwhile. It reports whether this Play is
-// still the latest wish of the user.
-func (p *PlayerService) prepareSpotify(req core.PlayRequest) (bool, error) {
-	ids := req.TrackIDs
-	if req.ContextID != "" {
-		ids = []string{req.ContextID}
-	}
-	source, _ := playerSource(ids)
-	p.mu.Lock()
-	p.plays++
-	turn := p.plays
-	p.starting = false
-	app, ok := p.remote.(spotifyApp)
-	if !ok || p.ctx.Err() != nil || source != core.SourceSpotify || !p.remote.Detail().StartsItself || checkSpotify(req) != nil {
-		p.mu.Unlock()
-		return true, nil
-	}
-	if !p.remote.Detail().Connected {
-		p.starting = true
-		p.changed(true, false)
-	}
-	p.mu.Unlock()
-
-	ctx, cancel := context.WithTimeout(p.ctx, 45*time.Second)
-	defer cancel()
-	err := app.Prepare(ctx)
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.plays != turn {
-		return false, nil
-	}
-	if p.starting {
-		p.starting = false
-		p.changed(true, false)
-	}
-	return true, err
-}
-
-// cancelStart makes a Play that waits for the Spotify app give way to a newer
-// wish of the user.
-func (p *PlayerService) cancelStart() {
-	if p.starting {
-		p.plays++
-		p.starting = false
-		p.changed(true, false)
-	}
-}
-
 func (p *PlayerService) playSpotify(req core.PlayRequest) error {
 	if p.remote == nil {
 		return errors.New("Spotify playback is unavailable")
@@ -115,13 +64,10 @@ func (p *PlayerService) playSpotify(req core.PlayRequest) error {
 	if err := checkSpotify(req); err != nil {
 		return err
 	}
-	p.checkSwitch()
 	// Known obstacles are reported before local playback is given up.
 	switch d := p.remote.Detail(); {
 	case d.Premium == spotify.PremiumMissing:
 		return spotify.ErrPremiumRequired
-	case !d.Connected && d.StartsItself:
-		return spotify.ErrAppNotRunning
 	case !d.Connected:
 		return errors.Join(spotify.ErrSoloistNotRunning, d.Err)
 	case !d.DeviceLoggedIn:
@@ -151,29 +97,6 @@ func (p *PlayerService) playSpotify(req core.PlayRequest) error {
 func (p *PlayerService) useSpotify() {
 	p.source = core.SourceSpotify
 	p.localState.Error, p.soloistNotice = "", false
-	if app, ok := p.remote.(spotifyApp); ok {
-		app.SetInUse(true)
-	}
-	p.changed(true, true)
-}
-
-// checkSwitch notices that another player has taken over from the one the
-// remembered facts are about. The old one was paused by the service.
-func (p *PlayerService) checkSwitch() {
-	kind := p.remote.Detail().Player
-	if kind == p.remoteKind {
-		return
-	}
-	p.remoteKind = kind
-	if p.source == core.SourceSpotify {
-		p.endSpotify(false)
-	}
-	p.forgetSpotify()
-	p.remoteMayPlay, p.remoteOurs, p.remoteQuieted, p.remoteError, p.remoteTrack = false, false, false, "", ""
-	p.remoteMuted, p.remoteVolume = false, 0
-	if p.soloistNotice {
-		p.localState.Error, p.soloistNotice = "", false
-	}
 	p.changed(true, true)
 }
 
@@ -182,7 +105,6 @@ func (p *PlayerService) startSpotify(ctx context.Context, req core.PlayRequest, 
 	// potentially playing until we receive a successful pause.
 	wasPlaying := p.remoteMayPlay
 	p.expectSpotify()
-	p.remoteOurs = true
 	var err error
 	if len(req.TrackIDs) > 0 {
 		index := min(max(req.StartIndex, 0), len(req.TrackIDs)-1)
@@ -192,7 +114,6 @@ func (p *PlayerService) startSpotify(ctx context.Context, req core.PlayRequest, 
 	}
 	if err != nil && (errors.Is(err, spotify.ErrPremiumRequired) ||
 		errors.Is(err, spotify.ErrSoloistNotRunning) || errors.Is(err, spotify.ErrDeviceNotLoggedIn) ||
-		errors.Is(err, spotify.ErrAppNotRunning) || errors.Is(err, spotify.ErrAppDevice) || errors.Is(err, spotify.ErrConsentRequired) ||
 		errors.Is(err, spotify.ErrNotLoggedIn) || errors.Is(err, spotify.ErrReauthRequired)) {
 		p.remoteMayPlay = wasPlaying
 	}
@@ -229,15 +150,11 @@ func (p *PlayerService) quietSpotify(ctx context.Context) error {
 	if p.remote == nil {
 		return nil
 	}
-	p.checkSwitch()
 	if p.lost {
 		p.endSpotify(false)
 	}
 	if err := p.pauseForLocal(ctx); err != nil {
 		return err
-	}
-	if app, ok := p.remote.(spotifyApp); ok {
-		app.SetInUse(false)
 	}
 	return nil
 }
@@ -253,9 +170,6 @@ func (p *PlayerService) pauseForLocal(ctx context.Context) error {
 		p.remoteMayPlay = false
 	}
 	if !p.remoteMayPlay && (!detail.DeviceActive || !playingStatus(p.remote.State().Status)) {
-		if app, ok := p.remote.(spotifyApp); ok && p.ctx.Err() == nil {
-			app.Silence()
-		}
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -273,7 +187,7 @@ func (p *PlayerService) pauseForLocal(ctx context.Context) error {
 }
 
 // followSpotify handles the changes of source that do not start in Flow:
-// Soloist ended or the Spotify app was closed, or the user pressed play in a
+// Soloist ended, or the user pressed play in a
 // Spotify app. It reports whether the source changed.
 func (p *PlayerService) followSpotify() bool {
 	d := p.remote.Detail()
@@ -310,9 +224,8 @@ func (p *PlayerService) followSpotify() bool {
 		return false
 	}
 	// Music on Soloist gives way to local music that plays, because it was
-	// sent there from elsewhere. In the Spotify app the user has just pressed
-	// play on this computer, and the latest wish counts.
-	if playingStatus(p.localState.Status) && !d.StartsItself {
+	// sent there from elsewhere.
+	if playingStatus(p.localState.Status) {
 		return false
 	}
 	// The bar shows, and controls, what is heard.
@@ -325,12 +238,10 @@ func (p *PlayerService) followSpotify() bool {
 	}
 	p.useSpotify()
 	p.expectSpotify()
-	p.remoteOurs = false
 	return true
 }
 
 func (p *PlayerService) remoteEvent(e spotify.PlayerEvent) {
-	p.checkSwitch()
 	if e.State && p.followSpotify() {
 		return
 	}

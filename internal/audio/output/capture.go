@@ -152,6 +152,9 @@ func (c *Capture) Open(_ context.Context, cfg Config) (Stream, error) {
 		quit:    make(chan struct{}),
 		done:    make(chan struct{}),
 	}
+	if cfg.FadeIn {
+		s.render.FadeIn()
+	}
 	c.mu.Lock()
 	c.sessions = append(c.sessions, s.session)
 	c.streams = append(c.streams, s)
@@ -181,6 +184,7 @@ func (s *captureStream) Ring() *ring.Buffer    { return s.ring }
 func (s *captureStream) Events() <-chan Event  { return s.events }
 func (s *captureStream) Need() <-chan struct{} { return s.need }
 func (s *captureStream) Delay() int64          { return 0 }
+func (s *captureStream) Quantum() int          { return s.quantum }
 func (s *captureStream) SetGain(g float64)     { s.render.SetGain(g) }
 
 func (s *captureStream) Wake() {

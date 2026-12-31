@@ -46,6 +46,9 @@ type Player struct {
 	// activateWait is how long Play waits for Soloist to report itself as
 	// the active device before it asks the Web API to play there.
 	activateWait time.Duration
+	// retryWait is how long a refused start may still turn out to have worked
+	// before it is asked for again. It grows with every try.
+	retryWait time.Duration
 	// onPremium is called, without locks held, when what is known about the
 	// account's subscription changes.
 	onPremium func()
@@ -72,6 +75,7 @@ func newPlayer(soloist *Soloist, api *Client, auth *authenticator, log *slog.Log
 		auth:         auth,
 		log:          log,
 		activateWait: 5 * time.Second,
+		retryWait:    700 * time.Millisecond,
 		feed:         newFeed(),
 	}
 	soloist.onEvent(p.handle)
@@ -422,13 +426,25 @@ func (p *Player) startViaAPI(ctx context.Context, req PlaybackRequest) error {
 		return err
 	}
 	err := p.api.StartPlayback(ctx, req)
-	if errors.Is(err, ErrNoActiveDevice) {
-		// Spotify's servers may not have seen the activation yet. Ask once
-		// more; starting the same thing twice does no harm.
+	// Right after another device had the playback, Spotify's servers may not
+	// have seen the activation yet, or answer with a gateway error although
+	// the music starts. Look first, then ask again: starting the same thing
+	// twice does no harm.
+	for try := 1; try <= startRetries && passing(err); try++ {
+		p.log.Debug("spotify: playback did not start at once", "try", try, "error", logReason(err))
+		if p.waitPlaying(ctx, req, time.Duration(try)*p.retryWait) {
+			return nil
+		}
+		if ctx.Err() != nil {
+			break
+		}
 		if aerr := p.soloist.Activate(ctx); aerr != nil {
 			return aerr
 		}
 		err = p.api.StartPlayback(ctx, req)
+	}
+	if passing(err) && p.waitPlaying(ctx, req, p.retryWait) {
+		return nil
 	}
 	switch {
 	case err == nil:
@@ -439,9 +455,51 @@ func (p *Player) startViaAPI(ctx context.Context, req PlaybackRequest) error {
 	return err
 }
 
-// Resume continues playback.
+// startRetries is how often a start is asked for again.
+const startRetries = 3
+
+// passing reports whether an answer is about the moment, not the request.
+func passing(err error) bool {
+	var api *APIError
+	return errors.Is(err, ErrNoActiveDevice) || errors.As(err, &api) && api.Status >= 500
+}
+
+// waitPlaying waits until Soloist plays what was asked for, at most d.
+func (p *Player) waitPlaying(ctx context.Context, req PlaybackRequest, d time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	tick := time.NewTicker(max(d/10, time.Millisecond))
+	defer tick.Stop()
+	for !p.plays(req) {
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			return p.plays(req)
+		}
+	}
+	return true
+}
+
+func (p *Player) plays(req PlaybackRequest) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.active || !p.have || p.st.Status != soloistPlaying {
+		return false
+	}
+	want := req.OffsetURI
+	if len(req.URIs) > 0 {
+		want = req.URIs[0]
+	}
+	return (want == "" || want == p.st.Item.URI) && (req.ContextURI == "" || req.ContextURI == p.st.Context.URI)
+}
+
+// Resume continues playback. Another device may have taken over meanwhile, so
+// Soloist is made the active one first.
 func (p *Player) Resume(ctx context.Context) error {
 	if err := p.ready(); err != nil {
+		return err
+	}
+	if err := p.ensureActive(ctx); err != nil {
 		return err
 	}
 	return p.soloist.Play(ctx, "")
@@ -453,7 +511,18 @@ func (p *Player) Pause(ctx context.Context) error {
 	if err := p.ready(); err != nil && !errors.Is(err, ErrPremiumRequired) {
 		return err
 	}
-	return p.soloist.Pause(ctx)
+	err := p.soloist.Pause(ctx)
+	var refused *CommandError
+	if errors.As(err, &refused) {
+		// Paused from the phone a moment ago: what was asked for is so.
+		p.mu.Lock()
+		quiet := !p.active || p.st.Status != soloistPlaying && p.st.Status != soloistBuffering
+		p.mu.Unlock()
+		if quiet {
+			return nil
+		}
+	}
+	return err
 }
 
 // Next skips to the next track.
@@ -709,10 +778,6 @@ type PlayerDetail struct {
 	Err            error // why Soloist is not running, when it should be
 	// ComingBack is true while Soloist is wanted and being started again.
 	ComingBack bool
-	// Player is "app" or "soloist". The switch in internal/app fills it in.
-	Player string
-	// StartsItself means Play starts the player when it is not running.
-	StartsItself bool
 }
 
 // Detail returns the rest of the player's picture.

@@ -38,6 +38,7 @@ func newRig(t *testing.T, s fakeSettings, signedIn bool) *rig {
 	r := &rig{t: t, fake: installFake(t, s), web: newFakeWeb(t, token)}
 	r.m, r.w = testManager(t, ManagerConfig{})
 	r.p = newPlayer(r.m, r.web.client, r.web.auth, quietLogger())
+	r.p.retryWait = 20 * time.Millisecond
 	t.Cleanup(r.p.Close)
 	go func() {
 		for ev := range r.p.Events() {
@@ -291,7 +292,7 @@ func TestPlayerRefusalWithoutAReason(t *testing.T) {
 	}
 }
 
-func TestPlayerRetriesOnceWhenSpotifyHasNotSeenTheDevice(t *testing.T) {
+func TestPlayerRetriesWhenSpotifyHasNotSeenTheDevice(t *testing.T) {
 	r := newRig(t, fakeSettings{}, true)
 	ctx := testContext(t)
 	var calls int
@@ -318,8 +319,51 @@ func TestPlayerRetriesOnceWhenSpotifyHasNotSeenTheDevice(t *testing.T) {
 	if err := r.p.Play(ctx, "spotify:album:abc", "spotify:track:abc4"); !errors.Is(err, ErrNoActiveDevice) {
 		t.Fatalf("err = %v, want ErrNoActiveDevice", err)
 	}
-	if n := len(r.plays()); n != 4 {
-		t.Errorf("%d playback requests, want 4 (one retry, not more)", n)
+	if n := len(r.plays()); n != 2+1+startRetries {
+		t.Errorf("%d playback requests, want %d", n, 2+1+startRetries)
+	}
+}
+
+func TestPlayerBelievesTheMusicOverAGatewayError(t *testing.T) {
+	r := newRig(t, fakeSettings{}, true)
+	r.setAnswer(func(w http.ResponseWriter) bool {
+		if err := r.spotifyPlays(apiPlayBody{ContextURI: "spotify:album:abc"}); err != nil {
+			t.Error(err)
+		}
+		apiError(w, http.StatusBadGateway, "Bad gateway.", "")
+		return true
+	})
+	if err := r.p.Play(testContext(t), "spotify:album:abc", ""); err != nil {
+		t.Fatalf("Play: %v", err)
+	}
+	if n := len(r.plays()); n != 1 {
+		t.Errorf("%d playback requests, want 1: the music already played", n)
+	}
+}
+
+func TestPlayerAfterThePhoneTookOver(t *testing.T) {
+	r := newRig(t, fakeSettings{}, true)
+	ctx := testContext(t)
+	if err := r.p.Play(ctx, "spotify:album:abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.state("the music", playing("spotify:track:abc1"))
+	// The phone pauses and becomes the active device.
+	for _, command := range []string{"pause", "deactivate"} {
+		if err := r.ctl.try(map[string]any{"type": "command", "command": command}, "command_result"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.state("the pause", func(st core.PlaybackState) bool { return st.Status != core.StatusPlaying && !r.p.Detail().DeviceActive })
+	if err := r.p.Pause(ctx); err != nil {
+		t.Errorf("Pause while it is paused already: %v", err)
+	}
+	if err := r.p.Resume(ctx); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	r.state("the music again", playing("spotify:track:abc1"))
+	if !r.p.Detail().DeviceActive {
+		t.Error("Resume did not take the playback back")
 	}
 }
 
