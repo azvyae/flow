@@ -23,7 +23,7 @@ runs:
         trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
         ditto "$mount_dir/Flow.app" /Applications/Flow.app
         codesign --verify --deep --strict /Applications/Flow.app
-        lipo -verify_arch x86_64 arm64 /Applications/Flow.app/Contents/MacOS/flow
+        lipo /Applications/Flow.app/Contents/MacOS/flow -verify_arch x86_64 arm64
         bash .github/actions/smoke/window.sh macos /Applications/Flow.app/Contents/MacOS/flow
 
     - name: Install and start Flow (Windows)
