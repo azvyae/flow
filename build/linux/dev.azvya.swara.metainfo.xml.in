@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- @VERSION@ and @DATE@ are filled in when the packages are built (build/linux/Taskfile.yml, task "stage"). -->
+<component type="desktop-application">
+  <id>dev.azvya.swara</id>
+  <name>Swara</name>
+  <summary>Lossless music player for Spotify and local files</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="dev.azvya">
+    <name>Azvya Erstevan</name>
+  </developer>
+  <description>
+    <p>
+      Swara plays local music files and Spotify, and keeps the audio unchanged from the
+      file to the device where the system allows it.
+    </p>
+    <ul>
+      <li>Local library: FLAC, ALAC, WAV, AIFF, MP3 and Ogg Vorbis, with gapless playback</li>
+      <li>Spotify, including Spotify Lossless, with your own Spotify app, your own copy of Spotify Soloist and a Premium account</li>
+      <li>A signal path view: the source format, what reaches the device, and the Bluetooth codec</li>
+      <li>LDAC selection for Bluetooth devices through PipeWire</li>
+    </ul>
+    <p>
+      Swara is not affiliated with or endorsed by Spotify.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.azvya.swara.desktop</launchable>
+  <provides>
+    <binary>swara</binary>
+  </provides>
+  <url type="homepage">https://github.com/azvyae/swara</url>
+  <url type="bugtracker">https://github.com/azvyae/swara/issues</url>
+  <url type="vcs-browser">https://github.com/azvyae/swara</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">880</display_length>
+  </requires>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

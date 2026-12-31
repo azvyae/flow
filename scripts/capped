@@ -13,6 +13,8 @@ ENV_FILE="${SWARA_ENV:-$HOME/.cache/swara-sysroot/env.sh}"
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
 
+# Newer libspa-0.2.pc requests this compiler flag, which cgo filters by default.
+export CGO_CFLAGS_ALLOW="${CGO_CFLAGS_ALLOW:--fno-strict-overflow}"
 export GOFLAGS="${GOFLAGS:--p=4}"
 
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/swara-build.lock"

@@ -1,0 +1,354 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/azvyae/swara/internal/audio"
+	"github.com/azvyae/swara/internal/core"
+)
+
+// RestoreLocal restores a local play order and loads its selected track paused.
+func RestoreLocal(p *PlayerService, req core.PlayRequest, positionMs int64) error {
+	return p.command("restore local playback", func() error {
+		if req.ContextID != "" || len(req.TrackIDs) == 0 {
+			return errors.New("restoring playback requires a local track list")
+		}
+		source, err := playerSource(req.TrackIDs)
+		if err != nil {
+			return err
+		}
+		if source != core.SourceLocal || p.lib == nil || p.local == nil {
+			return errors.New("restoring playback requires local tracks and a local player")
+		}
+		tracks, err := p.localTracks(req.TrackIDs)
+		if err != nil {
+			return err
+		}
+		req.StartIndex = localStartIndex(req.TrackIDs, tracks, req.StartIndex)
+		if req.StartIndex < 0 {
+			req.StartIndex, positionMs = 0, 0
+		}
+		return p.startLocalQueue(tracks, req, false, positionMs)
+	})
+}
+
+func (p *PlayerService) localTracks(ids []string) ([]core.Track, error) {
+	tracks, err := p.lib.TracksByID(p.ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read local tracks: %w", err)
+	}
+	return tracks, nil
+}
+
+// The library preserves occurrences and order while skipping deleted IDs.
+func localStartIndex(ids []string, tracks []core.Track, start int) int {
+	if start < 0 || start >= len(ids) {
+		return -1
+	}
+	if len(ids) == len(tracks) {
+		return start
+	}
+	at := 0
+	for i, id := range ids[:start+1] {
+		if at < len(tracks) && tracks[at].ID == id {
+			if i == start {
+				return at
+			}
+			at++
+		}
+	}
+	return -1
+}
+
+func (p *PlayerService) playLocal(req core.PlayRequest) error {
+	if p.lib == nil || p.local == nil {
+		return errors.New("local playback is unavailable")
+	}
+	var tracks []core.Track
+	var err error
+	switch {
+	case req.ContextID == "":
+		tracks, err = p.localTracks(req.TrackIDs)
+		req.StartIndex = localStartIndex(req.TrackIDs, tracks, min(max(0, req.StartIndex), len(req.TrackIDs)-1))
+	case strings.HasPrefix(req.ContextID, "local:track:"):
+		tracks, err = p.localTracks([]string{req.ContextID})
+	default:
+		tracks, err = p.lib.ContextTracks(p.ctx, req.ContextID)
+	}
+	if err != nil {
+		return fmt.Errorf("resolve local playback: %w", err)
+	}
+	if req.TrackID != "" {
+		req.StartIndex = slices.IndexFunc(tracks, func(track core.Track) bool { return track.ID == req.TrackID })
+		if req.StartIndex < 0 {
+			return fmt.Errorf("track %q is outside the selected context", req.TrackID)
+		}
+	}
+	return p.startLocalQueue(tracks, req, true, 0)
+}
+
+func (p *PlayerService) startLocalQueue(tracks []core.Track, req core.PlayRequest, play bool, positionMs int64) error {
+	if len(tracks) == 0 {
+		return errors.New("there are no local tracks to play")
+	}
+	q := &p.localQueue
+	items := q.entries(tracks)
+	baseline := queueUIDs(items)
+	start := min(max(0, req.StartIndex), len(items)-1)
+	shuffle := p.localState.Shuffle
+	if req.Shuffle != nil {
+		shuffle = *req.Shuffle
+	}
+	if play && shuffle {
+		from := 0
+		if req.TrackID != "" || len(req.TrackIDs) > 0 || start > 0 || len(items) == 1 {
+			item := items[start]
+			copy(items[1:start+1], items[:start])
+			items[0] = item
+			from = 1
+		}
+		rest := items[from:]
+		rand.Shuffle(len(rest), func(i, j int) { rest[i], rest[j] = rest[j], rest[i] })
+		start = 0
+	}
+	positionMs = min(max(0, positionMs), math.MaxInt64/int64(time.Millisecond))
+	if duration := items[start].Track.DurationMs; duration > 0 {
+		positionMs = min(positionMs, duration)
+	}
+	if err := p.loadLocal(items[start], play, time.Duration(positionMs)*time.Millisecond); err != nil {
+		return err
+	}
+	q.items, q.baseline, q.cursor = items, baseline, start
+	p.source = core.SourceLocal
+	p.localState.Shuffle = shuffle
+	p.refreshLocal()
+	p.localQueueChanged()
+	return nil
+}
+
+func (p *PlayerService) selectLocal(index int, play bool) error {
+	if index < 0 {
+		return nil
+	}
+	q := &p.localQueue
+	if err := p.loadLocal(q.items[index], play, 0); err != nil {
+		return err
+	}
+	q.cursor = index
+	p.refreshLocal()
+	p.localQueueChanged()
+	return nil
+}
+
+func (p *PlayerService) loadLocal(item core.QueueItem, play bool, at time.Duration) error {
+	path, err := p.lib.TrackPath(p.ctx, item.Track.ID)
+	if err != nil {
+		return fmt.Errorf("locate %q: %w", item.Track.Title, err)
+	}
+	if err := p.quietSpotify(p.ctx); err != nil {
+		return err
+	}
+	started := time.Now()
+	if play {
+		err = p.local.Play(path)
+	} else {
+		err = p.local.Load(path, at)
+	}
+	if err != nil {
+		if p.source == core.SourceLocal {
+			p.localState.Error = err.Error()
+			p.refreshLocal()
+		}
+		return fmt.Errorf("load %q: %w", item.Track.Title, err)
+	}
+	q := &p.localQueue
+	q.path, q.loadedAt, q.finished, q.staged = path, started, false, nil
+	p.localState.Error = ""
+	p.localState.PositionMs = at.Milliseconds()
+	return nil
+}
+
+func (p *PlayerService) refreshLocal() {
+	if p.local == nil {
+		return
+	}
+	s := &p.localState
+	pos := p.local.Position()
+	s.Status = p.local.State()
+	if s.Status == core.StatusStopped || pos.Path == p.localQueue.path {
+		p.setLocalPosition(pos.Position, pos.At, pos.Duration)
+		s.SignalPath = p.local.SignalPath()
+	}
+	p.changed(true, false)
+}
+
+func (p *PlayerService) setLocalPosition(pos time.Duration, at time.Time, duration time.Duration) {
+	s := &p.localState
+	s.PositionMs = pos.Milliseconds()
+	if !at.IsZero() {
+		s.PositionAt = at.UnixMilli()
+	}
+	s.DurationMs = duration.Milliseconds()
+	if s.DurationMs == 0 {
+		if current := p.localQueue.current(); current != nil {
+			s.DurationMs = current.Track.DurationMs
+		}
+	}
+}
+
+func (p *PlayerService) primeLocal() {
+	q := &p.localQueue
+	if p.source != core.SourceLocal || p.localState.Status == core.StatusStopped {
+		return
+	}
+	var next localStage
+	if i := q.next(p.localState.Repeat, true); i >= 0 {
+		next.item = q.items[i]
+	}
+	if last := len(q.staged) - 1; last >= 0 && q.staged[last].item.UID == next.item.UID {
+		return
+	}
+	if next.item.UID != "" {
+		path, err := p.lib.TrackPath(p.ctx, next.item.Track.ID)
+		if err != nil {
+			p.clearFailedPreload(fmt.Errorf("locate next track %q: %w", next.item.Track.Title, err))
+			return
+		}
+		next.path = path
+	}
+	next.since = time.Now()
+	if err := p.local.SetNext(next.path); err != nil {
+		p.clearFailedPreload(fmt.Errorf("preload %q: %w", next.item.Track.Title, err))
+		return
+	}
+	q.staged = append(q.staged, next)
+}
+
+func (p *PlayerService) clearFailedPreload(err error) {
+	reportPlaybackError(err)
+	p.localState.Error = err.Error()
+	// SetNext leaves its previous preload in place if opening a new file fails.
+	since := time.Now()
+	if err := p.local.SetNext(""); err != nil {
+		reportPlaybackError(err)
+		return
+	}
+	p.localQueue.staged = append(p.localQueue.staged, localStage{since: since})
+}
+
+func (p *PlayerService) localEvent(e audio.Event) {
+	q := &p.localQueue
+	if e.At.Before(q.loadedAt) {
+		return
+	}
+	switch e.Kind {
+	case audio.EventTrackStarted:
+		var changed bool
+		if q.finished {
+			changed = p.acceptLocalBoundary(e)
+		}
+		if e.Path == q.path && (changed || e.At.UnixMilli() >= p.localState.PositionAt) {
+			p.setLocalPosition(e.Position, e.At, e.Duration)
+			p.localState.SignalPath = p.local.SignalPath()
+			p.changed(true, changed)
+		}
+	case audio.EventTrackFinished:
+		if e.Path == q.path {
+			q.finished = true
+		}
+	case audio.EventState:
+		if e.State == core.StatusStopped {
+			// A newer command may already have loaded another stream.
+			if p.local.State() != core.StatusStopped {
+				return
+			}
+			p.localState.Status = core.StatusStopped
+			if q.finished {
+				p.continueLocal()
+			}
+			if p.localState.Status == core.StatusStopped {
+				p.refreshLocal()
+			}
+			return
+		}
+		if e.Path == q.path && p.local.State() == e.State {
+			p.localState.Status = e.State
+			p.changed(true, false)
+		}
+	case audio.EventPosition:
+		if e.Path == q.path && e.At.UnixMilli() >= p.localState.PositionAt {
+			p.localState.PositionMs = e.Position.Milliseconds()
+			p.localState.PositionAt = e.At.UnixMilli()
+			p.changed(true, false)
+		}
+	case audio.EventDeviceChanged:
+		p.refreshLocal()
+	case audio.EventDeviceLost, audio.EventError:
+		if e.Err != nil {
+			p.localState.Error = e.Err.Error()
+			reportPlaybackError(e.Err)
+		}
+		p.refreshLocal()
+	}
+}
+
+func (p *PlayerService) acceptLocalBoundary(e audio.Event) bool {
+	q := &p.localQueue
+	// An edit can race the device crossing a boundary. Keep the previous
+	// preloads until TrackStarted identifies which one reached the device.
+	at := slices.IndexFunc(q.staged, func(s localStage) bool { return s.since.After(e.At) })
+	if at < 0 {
+		at = len(q.staged)
+	}
+	for i := at - 1; i >= 0; i-- {
+		staged := q.staged[i]
+		if staged.path != e.Path {
+			continue
+		}
+		index := slices.IndexFunc(q.items, func(item core.QueueItem) bool { return item.UID == staged.item.UID })
+		if index < 0 {
+			index = q.cursor + 1
+			q.items = slices.Insert(q.items, index, staged.item)
+			q.insertBaseline([]string{staged.item.UID}, index+1)
+		}
+		q.cursor, q.path, q.finished, q.staged = index, e.Path, false, nil
+		p.localState.Error = ""
+		p.primeLocal()
+		return true
+	}
+	return false
+}
+
+func (p *PlayerService) continueLocal() {
+	q := &p.localQueue
+	q.finished, q.staged = false, nil
+	index := q.next(p.localState.Repeat, true)
+	for attempts := 0; index >= 0 && attempts < len(q.items); attempts++ {
+		if err := p.selectLocal(index, true); err == nil {
+			return
+		} else {
+			p.localState.Error = err.Error()
+			reportPlaybackError(err)
+		}
+		index++
+		if index == len(q.items) && p.localState.Repeat == core.RepeatAll {
+			index = 0
+		}
+		if index == len(q.items) || p.localState.Repeat == core.RepeatOne {
+			return
+		}
+	}
+}
+
+func (p *PlayerService) resetLocal() {
+	p.localQueue = localPlayQueue{cursor: -1, uid: p.localQueue.uid}
+	s := &p.localState
+	s.Status, s.Error, s.PositionMs, s.PositionAt, s.DurationMs = core.StatusStopped, "", 0, 0, 0
+	s.SignalPath = core.SignalPath{Reasons: []string{}}
+}

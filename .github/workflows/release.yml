@@ -1,0 +1,171 @@
+name: Release
+
+# Push a tag v<version>, with <version> the one in build/config.yml, and this
+# builds the five release files on their own systems and publishes them as a
+# GitHub Release. Nothing else is uploaded, and no secrets are needed: the
+# macOS app is signed ad hoc and the Windows installer is not signed.
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CGO_CFLAGS_ALLOW: "-fno-strict-overflow"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Check the tag against build/config.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false
+      - id: version
+        # Fails unless the tag is exactly "v" + the version, so v0.1.0-rc1 or a
+        # tag pushed before the version was changed never becomes a release.
+        run: echo "version=$(go run ./build/tools/version -tag "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+            artifact: swara-linux
+            files: |
+              bin/Swara-linux-amd64.deb
+              bin/Swara-linux-x86_64.rpm
+              bin/Swara-linux-x86_64.AppImage
+          - name: Windows
+            runner: windows-2025
+            artifact: swara-windows
+            files: |
+              bin/Swara-windows-setup.exe
+          - name: macOS
+            runner: macos-26 # Apple Silicon; the app it builds is universal
+            artifact: swara-macos
+            files: |
+              bin/Swara-macos.dmg
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.x"
+
+      - name: Install system packages
+        if: runner.os == 'Linux'
+        # The first line is what Swara links against; the second is for
+        # packaging (mksquashfs for the AppImage, desktop-file-validate).
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config \
+            squashfs-tools desktop-file-utils
+
+      - name: Make sure NSIS is installed
+        if: runner.os == 'Windows'
+        run: |
+          if ! command -v makensis >/dev/null 2>&1; then
+            choco install nsis --no-progress -y
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          fi
+
+      - name: Install the Wails CLI
+        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+
+      - name: Install the interface's packages
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Build and package
+        # linux: deb, rpm, AppImage. windows: NSIS installer. darwin: universal dmg.
+        run: wails3 task package
+
+      - name: List what was built
+        run: ls -l bin
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish the release
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: swara-*
+          path: dist
+          merge-multiple: true
+
+      - name: Check that exactly the five release files are there
+        run: |
+          expected="Swara-linux-amd64.deb
+          Swara-linux-x86_64.AppImage
+          Swara-linux-x86_64.rpm
+          Swara-macos.dmg
+          Swara-windows-setup.exe"
+          actual=$(cd dist && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+          expected=$(printf '%s\n' "$expected" | sed 's/^ *//' | LC_ALL=C sort)
+          if [ "$actual" != "$expected" ]; then
+            echo "Expected:"; echo "$expected"; echo "Found:"; echo "$actual"
+            exit 1
+          fi
+          ls -l dist
+
+      - name: Publish
+        # A normal release: not a draft, not a pre-release. If an earlier
+        # attempt left one behind, its files are replaced and it is published.
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Swara $VERSION" --generate-notes --verify-tag
+          fi
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
+
+      - name: Check the published release
+        run: |
+          gh release view "$TAG" --json isDraft,isPrerelease,assets \
+            --jq '"draft=\(.isDraft) prerelease=\(.isPrerelease)", (.assets | map(.name) | sort | join(" "))' | tee release.txt
+          [ "$(sed -n 1p release.txt)" = "draft=false prerelease=false" ]
+          [ "$(sed -n 2p release.txt)" = "Swara-linux-amd64.deb Swara-linux-x86_64.AppImage Swara-linux-x86_64.rpm Swara-macos.dmg Swara-windows-setup.exe" ]

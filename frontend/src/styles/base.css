@@ -1,0 +1,305 @@
+/* Global rules: reset, text styles, the shared controls (buttons, fields) and focus. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+html {
+  background: var(--bg);
+  /* The whole interface is a tool, not a document: text is selected only where it helps. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Inside the Mac app the page is see-through so the sidebar shows the window material. */
+html[data-os='darwin'][data-wails] {
+  background: transparent;
+}
+
+body {
+  font: var(--body);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+}
+
+#app {
+  height: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+a {
+  color: var(--accent-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+img,
+svg {
+  display: block;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---- Text styles ---- */
+.large-title {
+  font: var(--large-title);
+  letter-spacing: -0.01em;
+}
+.title-1 {
+  font: var(--title-1);
+}
+.title-2 {
+  font: var(--title-2);
+}
+.title-3 {
+  font: var(--title-3);
+}
+.headline {
+  font: var(--headline);
+}
+.callout {
+  font: var(--callout);
+}
+.subheadline {
+  font: var(--subheadline);
+}
+.secondary {
+  color: var(--text-2);
+}
+.tertiary {
+  color: var(--text-3);
+}
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Focus. A ring only for keyboard focus, drawn outside the control like the system's. ---- */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+/* ---- Window dragging (Wails reads this property). ---- */
+.drag {
+  --wails-draggable: drag;
+}
+.drag :is(button, input, a, select, [role='slider'], [tabindex]),
+.no-drag {
+  --wails-draggable: no-drag;
+}
+
+/* ---- Push button ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  height: var(--control);
+  padding: 0 var(--s-5);
+  border-radius: var(--r-s);
+  background: var(--control-bg);
+  box-shadow:
+    0 0 0 0.5px var(--control-border),
+    0 0.5px 1.5px rgb(0 0 0 / 0.12);
+  font: var(--body);
+  white-space: nowrap;
+  transition: opacity var(--press-out);
+}
+.btn:active:not(:disabled) {
+  opacity: 0.72;
+  transition: none;
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.2);
+}
+.btn.large {
+  height: var(--control-large);
+  padding: 0 var(--s-6);
+  border-radius: var(--r-m);
+}
+.btn.destructive {
+  color: var(--negative);
+}
+.btn:disabled {
+  color: var(--text-disabled);
+}
+.btn.primary:disabled {
+  background: var(--fill-2);
+  color: var(--text-disabled);
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .btn {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* ---- Borderless icon button (toolbar items carry no bezel). 28 px hit area. ---- */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  border-radius: var(--r-s);
+  color: var(--text-2);
+  transition: background-color var(--press-out);
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--text);
+  transition: background-color var(--hover-in);
+}
+.icon-btn:active:not(:disabled) {
+  background: var(--fill-3);
+  transition: none;
+}
+.icon-btn:disabled {
+  color: var(--text-disabled);
+}
+/* A toggle that is on. */
+.icon-btn[aria-pressed='true'],
+.icon-btn[aria-expanded='true'] {
+  background: var(--fill-2);
+  color: var(--accent-text);
+}
+@media (forced-colors: active) {
+  .icon-btn[aria-pressed='true'],
+  .icon-btn[aria-expanded='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* ---- Text field ---- */
+.field {
+  height: var(--control);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--control-bg);
+  box-shadow: 0 0 0 0.5px var(--control-border), 0 0.5px 1px rgb(0 0 0 / 0.08) inset;
+  font: var(--body);
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.field::placeholder {
+  color: var(--text-3);
+  opacity: 1;
+}
+@media (forced-colors: active) {
+  .field {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* ---- Section headings inside a view ---- */
+.section-title {
+  font: var(--title-2);
+  margin: 0 0 var(--s-5);
+}
+
+/* ---- Scrollbars: thin and quiet where the engine allows styling. ---- */
+.scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill-3) transparent;
+  overscroll-behavior: contain;
+}
+
+/* ---- Small label for a state, such as "Explicit". ---- */
+.tag {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--fill-3);
+  color: var(--text-2);
+  font: 700 10px/14px var(--font);
+  letter-spacing: 0.02em;
+}
+@media (forced-colors: active) {
+  .tag {
+    border: 1px solid CanvasText;
+  }
+}

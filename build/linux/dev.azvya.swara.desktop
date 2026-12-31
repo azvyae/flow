@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Swara
+GenericName=Music Player
+Comment=Lossless music player for Spotify and local files
+Exec=swara
+Icon=dev.azvya.swara
+Terminal=false
+Categories=AudioVideo;Audio;Player;GTK;
+Keywords=music;audio;player;lossless;flac;spotify;
+StartupNotify=true
+StartupWMClass=dev.azvya.swara
+SingleMainWindow=true

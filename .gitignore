@@ -1,6 +1,20 @@
-.task
-.wails
-bin
-frontend/dist
-frontend/node_modules
-build/ios/xcode/wails-path.env
+# Build output
+bin/
+frontend/dist/
+frontend/node_modules/
+
+# Task and Wails caches
+.task/
+.wails/
+
+# Windows: the resource file linked into swara.exe and what the installer build downloads
+*.syso
+build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+build/windows/nsis/tmp/
+
+# Editors and systems
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

@@ -1,22 +1,38 @@
 version: '3'
+env:
+  CGO_CFLAGS_ALLOW: "-fno-strict-overflow"
+
+# Run tasks with `wails3 task <name>`. `wails3 build` is short for `wails3 task build`.
+#
+#   wails3 build                    program for this system, in bin/
+#   wails3 task package             this system's release files, in bin/
+#   wails3 dev                      run with live reload
+#   wails3 task icons               regenerate every icon from build/appicon.png
+#   wails3 task assets              regenerate the Windows build files from build/config.yml
 
 vars:
+  # The program file. The product name people see is PRODUCT_NAME.
   APP_NAME: "swara"
+  PRODUCT_NAME: "Swara"
   BIN_DIR: "bin"
-  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "bun"}}'
+  PACKAGE_MANAGER: "bun"
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
-  # Target OS for build/package/run. Defaults to the host OS, and is overridden
-  # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
-  # tasks below dispatch to the matching platform Taskfile via this variable.
+  # Target system for build/package/run: the host unless GOOS is given.
   GOOS: '{{.GOOS | default OS}}'
+  # The version is written once, in build/config.yml. GOOS and GOARCH are
+  # cleared so that a cross build still runs this tool on the host.
+  VERSION:
+    sh: GOOS= GOARCH= go run ./build/tools/version
+  COMMIT:
+    sh: git rev-parse --short HEAD 2>/dev/null || true
+  # Read by main.go and shown in About.
+  VERSION_FLAGS: '-X main.version={{.VERSION}} -X main.commit={{.COMMIT}}'
 
 includes:
   common: ./build/Taskfile.yml
   windows: ./build/windows/Taskfile.yml
   darwin: ./build/darwin/Taskfile.yml
   linux: ./build/linux/Taskfile.yml
-  ios: ./build/ios/Taskfile.yml
-  android: ./build/android/Taskfile.yml
 
 tasks:
   build:
@@ -25,7 +41,7 @@ tasks:
       - task: "{{.GOOS}}:build"
 
   package:
-    summary: Packages a production build of the application
+    summary: Builds the release files for this system
     cmds:
       - task: "{{.GOOS}}:package"
 
@@ -35,36 +51,18 @@ tasks:
       - task: "{{.GOOS}}:run"
 
   dev:
-    summary: Runs the application in development mode
+    summary: Runs the application with live reload
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
-  install:msix:tools:
-    summary: Installs tools required for Windows MSIX packaging
+  icons:
+    summary: Regenerates every icon (Windows .ico, macOS .icns, Linux PNGs) from build/appicon.png
     cmds:
-      - task: windows:install:msix:tools
+      - task: common:generate:icons
+        vars:
+          FORCE: "true"
 
-  setup:docker:
-    summary: Builds Docker image for cross-compilation (~800MB download)
+  assets:
+    summary: Regenerates the Windows manifest, version resource and installer header from build/config.yml
     cmds:
-      - task: common:setup:docker
-
-  build:server:
-    summary: Builds the application in server mode (no GUI, HTTP server only)
-    cmds:
-      - task: common:build:server
-
-  run:server:
-    summary: Runs the application in server mode
-    cmds:
-      - task: common:run:server
-
-  build:docker:
-    summary: Builds a Docker image for server mode deployment
-    cmds:
-      - task: common:build:docker
-
-  run:docker:
-    summary: Builds and runs the Docker image
-    cmds:
-      - task: common:run:docker
+      - task: common:update:build-assets

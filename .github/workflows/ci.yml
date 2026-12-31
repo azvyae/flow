@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_CFLAGS_ALLOW: "-fno-strict-overflow"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+            cgo: "1"
+            race: "-race"
+          - name: macOS
+            runner: macos-26 # Apple Silicon
+            cgo: "1"
+            race: "-race"
+          - name: Windows
+            runner: windows-2025
+            # Swara on Windows is pure Go (the Taskfile builds it with
+            # CGO_ENABLED=0), so it is vetted and tested that way too; the
+            # race detector needs cgo.
+            cgo: "0"
+            race: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: go.sum
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.x"
+
+      - name: Cache bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config
+
+      - name: Install the Wails CLI
+        # The same version as the library in go.mod.
+        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+
+      - name: Give the Go build something to embed
+        # main.go embeds frontend/dist, which is built further down.
+        run: |
+          mkdir -p frontend/dist
+          [ -e frontend/dist/index.html ] || echo '<!doctype html><title>Swara</title>' > frontend/dist/index.html
+
+      - name: go vet
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: go vet ./...
+
+      - name: go test
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: go test ${{ matrix.race }} ./...
+
+      - name: Install the interface's packages
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Generate bindings
+        # The interface's type check reads frontend/bindings.
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: wails3 generate bindings -clean=true -ts -i
+
+      - name: Check the interface
+        working-directory: frontend
+        run: bun run check
+
+      - name: Test the interface
+        working-directory: frontend
+        run: bun run test
+
+      - name: Build the interface
+        working-directory: frontend
+        run: bun run build
+
+      - name: Build the app
+        if: runner.os != 'macOS'
+        run: wails3 task build
+
+      - name: Build the app (universal, bundled and signed ad hoc)
+        # The same steps as a release, without the disk image.
+        if: runner.os == 'macOS'
+        run: |
+          wails3 task darwin:build:universal
+          wails3 task darwin:create:app:bundle
