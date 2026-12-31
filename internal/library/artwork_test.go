@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags/tagtest"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
 )
 
 // gradient returns a w by h image with detail in it, so that resizing has

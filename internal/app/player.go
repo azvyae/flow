@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 type playerLibrary interface {
@@ -81,7 +81,7 @@ type PlayerService struct {
 
 	remoteMayPlay bool
 	remoteRun     int  // the Soloist process remoteMayPlay is about
-	remoteQuieted bool // paused by Swara, but Soloist still reports the old status
+	remoteQuieted bool // paused by Flow, but Soloist still reports the old status
 	remoteMuted   bool
 	remoteVolume  float64
 	remoteError   string

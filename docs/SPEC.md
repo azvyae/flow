@@ -1,11 +1,11 @@
-# Swara: specification
+# Flow: specification
 
-Swara is an open source (MIT) desktop music player for **local files** and **Spotify**, built to keep audio lossless from the source to the device. Go 1.27, Wails 3.2 (system webview), Svelte 5. Released for Linux, macOS and Windows.
+Flow is an open source (MIT) desktop music player for **local files** and **Spotify**, built to keep audio lossless from the source to the device. Go 1.27, Wails 3.2 (system webview), Svelte 5. Released for Linux, macOS and Windows.
 
 ## 1. What it is for
 
 - Play local lossless files bit-perfect: no resampling, no volume scaling, device switched to the file's sample rate, optional exclusive access.
-- Play Spotify, including Spotify Lossless, through **Spotify Soloist** (Spotify's official headless player), controlled from Swara's own interface.
+- Play Spotify, including Spotify Lossless, through **Spotify Soloist** (Spotify's official headless player), controlled from Flow's own interface.
 - Show the **signal path** honestly: source format, what is sent to the device, whether it is bit-perfect and why not, and the Bluetooth codec. On Linux, let the user pick **LDAC** and its quality.
 - Feel light and fast, and follow Apple's Human Interface Guidelines.
 
@@ -24,9 +24,9 @@ Out (do not build): Apple Music, YouTube Music, any unofficial Spotify access (l
 
 ## 3. Rules from Spotify that shape the product
 
-Swara follows Spotify's Developer Terms, Developer Policy and Design Guidelines. Read them before touching Spotify code or UI: <https://developer.spotify.com/policy>, <https://developer.spotify.com/terms>, <https://developer.spotify.com/documentation/design>.
+Flow follows Spotify's Developer Terms, Developer Policy and Design Guidelines. Read them before touching Spotify code or UI: <https://developer.spotify.com/policy>, <https://developer.spotify.com/terms>, <https://developer.spotify.com/documentation/design>.
 
-- **Bring your own key.** Every user registers their own Spotify app (client ID) and downloads Soloist themselves. Swara never ships a client ID, a secret, or the Soloist binary. Soloist builds expire after 90 days (exit code 10): say so in the UI before it happens.
+- **Bring your own key.** Every user registers their own Spotify app (client ID) and downloads Soloist themselves. Flow never ships a client ID, a secret, or the Soloist binary. Soloist builds expire after 90 days (exit code 10): say so in the UI before it happens.
 - **Premium.** Spotify playback is for Premium accounts. A free account gets a clear message, not a workaround.
 - **Never mix (III.5, III.7).** A queue is all local or all Spotify. Starting one source stops the other. No crossfade, overlap or automatic hand-over between the two. Search shows results per source in separate sections; Spotify data is never merged into local items.
 - **No transfer, no analysis (III.9, III.13).** Do not copy Spotify metadata into the local library, do not match local files against Spotify, do not store listening history.
@@ -102,7 +102,7 @@ Local artwork is served by the app's asset handler at `/artwork/<key>?s=<pixels>
 | What | Target on the reference laptop (i7 Raptor Lake, 2560x1440 at 100 Hz) |
 |---|---|
 | Launch to first usable frame | under 1 s |
-| Idle, paused | 0 wake-ups from Swara's own timers; CPU about 0% |
+| Idle, paused | 0 wake-ups from Flow's own timers; CPU about 0% |
 | Playing local FLAC 24/96 | under 2% of one core in the Go process |
 | Go process memory with 20 000 tracks indexed | under 120 MB |
 | Scan | over 400 files per second on an SSD (tags only) |

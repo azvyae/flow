@@ -166,14 +166,14 @@ CREATE VIRTUAL TABLE artist_fts USING fts5(name, content='', contentless_delete=
 }
 
 // migrate brings the database to the current schema, one transaction per
-// step. A database written by a newer Swara is refused instead of guessed at.
+// step. A database written by a newer Flow is refused instead of guessed at.
 func migrate(ctx context.Context, db *sql.DB) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("library: read schema version: %w", err)
 	}
 	if version > len(migrations) {
-		return fmt.Errorf("library: the index was written by a newer version of Swara (schema %d, this build knows %d)", version, len(migrations))
+		return fmt.Errorf("library: the index was written by a newer version of Flow (schema %d, this build knows %d)", version, len(migrations))
 	}
 	for v := version; v < len(migrations); v++ {
 		tx, err := db.BeginTx(ctx, nil)

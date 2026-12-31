@@ -1,4 +1,4 @@
-// Package mediakeys connects Swara to the operating system's media controls
+// Package mediakeys connects Flow to the operating system's media controls
 // and "now playing" display: MPRIS on Linux, the System Media Transport
 // Controls on Windows, and the Now Playing centre on macOS.
 //
@@ -20,7 +20,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // CommandKind says what the system asked the player to do.
@@ -55,7 +55,7 @@ type Command struct {
 
 // Options configures a Session.
 type Options struct {
-	// AppName is the name the system shows for the player ("Swara").
+	// AppName is the name the system shows for the player ("Flow").
 	AppName string
 	// DesktopEntry is the name of the application's .desktop file without
 	// the extension. Linux desktops use it to find the icon and to start

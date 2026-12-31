@@ -7,11 +7,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // The macOS menu bar, laid out as the Human Interface Guidelines ask:
-// Swara, File, Edit, View, Controls, Window, Help.
+// Flow, File, Edit, View, Controls, Window, Help.
 //
 // Standard items (Hide, Quit, Cut, Minimize and so on) are given a Wails role,
 // which makes them act on the responder chain like in any Mac app. Every other
@@ -38,9 +38,9 @@ type menuState struct {
 }
 
 const (
-	helpURL    = "https://github.com/azvyae/swara#readme"
-	spotifyURL = "https://github.com/azvyae/swara/blob/main/docs/spotify.md"
-	issuesURL  = "https://github.com/azvyae/swara/issues"
+	helpURL    = "https://github.com/azvyae/flow#readme"
+	spotifyURL = "https://github.com/azvyae/flow/blob/main/docs/spotify.md"
+	issuesURL  = "https://github.com/azvyae/flow/issues"
 )
 
 type menuBar struct {

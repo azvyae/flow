@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/internal/audiotest"
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/internal/audiotest"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // rig is a player on a capture backend plus everything it has reported.

@@ -26,7 +26,7 @@ import (
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 
-	"github.com/azvyae/swara/internal/library/tags"
+	"github.com/azvyae/flow/internal/library/tags"
 )
 
 const (

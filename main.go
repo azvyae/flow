@@ -1,4 +1,4 @@
-// Swara is a desktop music player for local lossless files and Spotify.
+// Flow is a desktop music player for local lossless files and Spotify.
 //
 // Package main is the application shell: the window, the macOS menu bar, the
 // asset server and the small AppService the interface uses to talk to the
@@ -18,7 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // The built interface. `wails3 build` (or `bun run build` in frontend/) fills
@@ -38,8 +38,8 @@ var (
 )
 
 const (
-	appName        = "Swara"
-	appID          = "dev.azvya.swara"
+	appName        = "Flow"
+	appID          = "dev.azvya.flow"
 	appDescription = "Lossless music player for Spotify and local files"
 
 	defaultWidth  = 1180
@@ -64,14 +64,14 @@ func main() {
 	slog.SetDefault(logger)
 
 	if err := run(logger); err != nil {
-		logger.Error("swara stopped", "error", err)
+		logger.Error("flow stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
 func run(logger *slog.Logger) error {
 	started := time.Now()
-	debug := os.Getenv("SWARA_DEBUG") != ""
+	debug := os.Getenv("FLOW_DEBUG") != ""
 
 	// Handlers registered on routes answer before the embedded interface, so
 	// "/artwork/<key>" never falls through to index.html.
@@ -102,7 +102,7 @@ func run(logger *slog.Logger) error {
 		},
 		Linux: application.LinuxOptions{
 			// Also becomes the Wayland app_id and the X11 class, which must
-			// match dev.azvya.swara.desktop for the dock to show the icon.
+			// match dev.azvya.flow.desktop for the dock to show the icon.
 			ApplicationID: appID,
 		},
 		SingleInstance: &application.SingleInstanceOptions{
@@ -167,7 +167,7 @@ func run(logger *slog.Logger) error {
 	return app.Run()
 }
 
-// raise brings the window forward when a second copy of Swara is started.
+// raise brings the window forward when a second copy of Flow is started.
 func raise(window *application.WebviewWindow) {
 	if window == nil {
 		return
@@ -193,10 +193,10 @@ func routesFirst(routes *http.ServeMux) application.Middleware {
 }
 
 // newLogger writes to stderr: info and above normally, everything with
-// SWARA_DEBUG set.
+// FLOW_DEBUG set.
 func newLogger() *slog.Logger {
 	level := slog.LevelInfo
-	if os.Getenv("SWARA_DEBUG") != "" {
+	if os.Getenv("FLOW_DEBUG") != "" {
 		level = slog.LevelDebug
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))

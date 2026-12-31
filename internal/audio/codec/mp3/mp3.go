@@ -1,6 +1,6 @@
 // Package mp3 plays MPEG-1/2/2.5 Layer III audio. Decoding is done by
 // github.com/tphakala/go-mp3 (a pure Go port of minimp3); this package adds
-// the Swara decoder interface and a header-only probe.
+// the Flow decoder interface and a header-only probe.
 //
 // MP3 is lossy: the decoder yields 32-bit float samples in [-1, 1] at the
 // stream's sample rate, with the encoder delay and padding removed when the
@@ -15,8 +15,8 @@ import (
 
 	"github.com/tphakala/go-mp3/pcm"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Decoder reads one MP3 stream.

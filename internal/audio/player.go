@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Options configure a Player.

@@ -12,8 +12,8 @@ import (
 	"math/bits"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // StreamInfo is the mandatory first metadata block.

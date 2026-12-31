@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 func sortStrings(s []string) { sort.Strings(s) }

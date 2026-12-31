@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 func newAdapterSpotify(t *testing.T) *spotify.Service {

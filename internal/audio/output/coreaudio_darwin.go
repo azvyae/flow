@@ -24,8 +24,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 )
 
 type coreAudio struct {
@@ -325,7 +325,7 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 	for s := range b.streams {
 		if s.id == id {
 			if s.info.Exclusive {
-				return nil, errors.New("coreaudio: this device is already open exclusively in Swara")
+				return nil, errors.New("coreaudio: this device is already open exclusively in Flow")
 			}
 			canHog = false
 		}
@@ -343,7 +343,7 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 	s.rb = ring.Over((*ring.State)(s.state), unsafe.Slice((*int32)(s.data), samples), cfg.Format.Channels)
 	native := C.struct_ca_config{
 		rate: C.uint32_t(cfg.Format.SampleRate), channels: C.uint32_t(cfg.Format.Channels),
-		bits: C.uint32_t(cfg.Format.BitDepth), ring_state: (*C.struct_swara_ring_state)(s.state),
+		bits: C.uint32_t(cfg.Format.BitDepth), ring_state: (*C.struct_flow_ring_state)(s.state),
 		ring_data: (*C.int32_t)(s.data), ring_mask: C.uint64_t(samples - 1),
 	}
 	if cfg.Format.Float {
@@ -362,7 +362,7 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 			}
 		}
 	} else if cfg.Exclusive {
-		s.denied = "another Swara stream is using the device"
+		s.denied = "another Flow stream is using the device"
 	}
 	if s.native == nil && ctx.Err() == nil {
 		openErr, cleanupErr := s.openNative(&native, false)

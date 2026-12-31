@@ -3,8 +3,8 @@ version: '3'
 includes:
   common: ../Taskfile.yml
 
-# macOS: a universal (arm64 + x86_64) Swara.app, signed ad hoc, in
-# bin/Swara-macos.dmg. Everything here runs on a Mac with the Xcode command
+# macOS: a universal (arm64 + x86_64) Flow.app, signed ad hoc, in
+# bin/Flow-macos.dmg. Everything here runs on a Mac with the Xcode command
 # line tools; there is no cross build, because Wails needs cgo on macOS.
 
 vars:
@@ -62,7 +62,7 @@ tasks:
       - lipo -info "{{.BIN_DIR}}/{{.APP_NAME}}"
 
   package:
-    summary: Creates bin/Swara-macos.dmg with the universal Swara.app
+    summary: Creates bin/Flow-macos.dmg with the universal Flow.app
     deps:
       - task: build:universal
     cmds:
@@ -70,14 +70,14 @@ tasks:
       - task: create:dmg
 
   package:app:
-    summary: Creates bin/Swara.app for this Mac's architecture only (quicker, for trying a build)
+    summary: Creates bin/Flow.app for this Mac's architecture only (quicker, for trying a build)
     deps:
       - task: build
     cmds:
       - task: create:app:bundle
 
   create:app:bundle:
-    summary: Puts bin/swara into bin/Swara.app and signs it ad hoc
+    summary: Puts bin/flow into bin/Flow.app and signs it ad hoc
     cmds:
       # Always a fresh bundle: codesign refuses one that picked up Finder metadata.
       - rm -rf -- "{{.APP_BUNDLE}}"
@@ -109,9 +109,9 @@ tasks:
       - codesign --verify --deep --strict "{{.BUNDLE}}"
 
   create:dmg:
-    summary: Packs bin/Swara.app and a link to Applications into bin/Swara-macos.dmg
+    summary: Packs bin/Flow.app and a link to Applications into bin/Flow-macos.dmg
     cmds:
-      # Writes bin/Swara.dmg, named after the bundle.
+      # Writes bin/Flow.dmg, named after the bundle.
       - wails3 tool package --format dmg --name "{{.PRODUCT_NAME}}" --out "{{.BIN_DIR}}" --volume-icon "build/darwin/icons.icns" --window-width 540 --window-height 380
       - mv "{{.BIN_DIR}}/{{.PRODUCT_NAME}}.dmg" "{{.BIN_DIR}}/{{.PRODUCT_NAME}}-macos.dmg"
 

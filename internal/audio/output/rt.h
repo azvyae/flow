@@ -6,19 +6,19 @@
 // Nothing here allocates, locks, logs or makes a system call, and no Go code
 // runs on the realtime thread. The arithmetic is the same as in render.go; a
 // test compares the two.
-#ifndef SWARA_RT_H
-#define SWARA_RT_H
+#ifndef FLOW_RT_H
+#define FLOW_RT_H
 
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 
 #if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "swara: the audio output code assumes a little-endian machine"
+#error "flow: the audio output code assumes a little-endian machine"
 #endif
 
 // Mirror of ring.State in ring/ring.go. A Go test pins the offsets.
-struct swara_ring_state {
+struct flow_ring_state {
 	// written by the producer (Go)
 	uint64_t write;
 	uint64_t skip;
@@ -31,18 +31,18 @@ struct swara_ring_state {
 	uint32_t busy;
 	uint8_t pad1[44];
 };
-_Static_assert(sizeof(struct swara_ring_state) == 128, "ring state layout differs from Go");
+_Static_assert(sizeof(struct flow_ring_state) == 128, "ring state layout differs from Go");
 
-enum { SWARA_S16 = 1, SWARA_S24 = 2, SWARA_S32 = 3, SWARA_F32 = 4 };
+enum { FLOW_S16 = 1, FLOW_S24 = 2, FLOW_S32 = 3, FLOW_F32 = 4 };
 
-struct swara_rt {
-	struct swara_ring_state *st;
+struct flow_rt {
+	struct flow_ring_state *st;
 	int32_t *data;      // ring storage, mask + 1 samples
 	uint64_t mask;
 	uint32_t channels;
 	uint32_t src_bits;  // valid bits of an integer source sample
 	uint32_t src_float; // the source samples are float32 bit patterns
-	uint32_t enc;       // SWARA_S16 ...
+	uint32_t enc;       // FLOW_S16 ...
 	uint32_t exact;     // unity gain is a plain copy (see output.Lossless)
 	uint64_t gain;      // target gain as the bits of a double; atomic
 	uint32_t dithered;  // the last block went through the dither path; atomic
@@ -52,11 +52,11 @@ struct swara_rt {
 	uint32_t primed; // a block was rendered: gain changes are ramped from now on
 };
 
-static inline uint32_t swara_enc_bytes(uint32_t enc) {
-	return enc == SWARA_S16 ? 2 : enc == SWARA_S24 ? 3 : 4;
+static inline uint32_t flow_enc_bytes(uint32_t enc) {
+	return enc == FLOW_S16 ? 2 : enc == FLOW_S24 ? 3 : 4;
 }
 
-static inline void swara_rt_init(struct swara_rt *rt) {
+static inline void flow_rt_init(struct flow_rt *rt) {
 	double one = 1.0;
 	memcpy(&rt->gain, &one, sizeof one);
 	rt->current = 1.0;
@@ -65,21 +65,21 @@ static inline void swara_rt_init(struct swara_rt *rt) {
 	rt->primed = 0;
 }
 
-static inline void swara_rt_set_gain(struct swara_rt *rt, double g) {
+static inline void flow_rt_set_gain(struct flow_rt *rt, double g) {
 	uint64_t bits;
 	memcpy(&bits, &g, sizeof bits);
 	__atomic_store_n(&rt->gain, bits, __ATOMIC_SEQ_CST);
 }
 
 // Copies n words at unity gain into an encoding that holds them exactly.
-static inline void swara_copy_exact(const struct swara_rt *rt, uint8_t *dst, const int32_t *w, uint64_t n) {
+static inline void flow_copy_exact(const struct flow_rt *rt, uint8_t *dst, const int32_t *w, uint64_t n) {
 	uint64_t i;
 	if (rt->src_float) {
 		memcpy(dst, w, n * 4);
 		return;
 	}
 	switch (rt->enc) {
-	case SWARA_S16: {
+	case FLOW_S16: {
 		uint32_t shift = 16 - rt->src_bits;
 		for (i = 0; i < n; i++) {
 			int16_t v = (int16_t)((uint32_t)w[i] << shift);
@@ -87,7 +87,7 @@ static inline void swara_copy_exact(const struct swara_rt *rt, uint8_t *dst, con
 		}
 		break;
 	}
-	case SWARA_S24: {
+	case FLOW_S24: {
 		uint32_t shift = 24 - rt->src_bits;
 		for (i = 0; i < n; i++) {
 			uint32_t v = (uint32_t)w[i] << shift;
@@ -97,7 +97,7 @@ static inline void swara_copy_exact(const struct swara_rt *rt, uint8_t *dst, con
 		}
 		break;
 	}
-	case SWARA_S32: {
+	case FLOW_S32: {
 		uint32_t shift = 32 - rt->src_bits;
 		if (shift == 0) {
 			memcpy(dst, w, n * 4);
@@ -109,7 +109,7 @@ static inline void swara_copy_exact(const struct swara_rt *rt, uint8_t *dst, con
 		}
 		break;
 	}
-	default: { // SWARA_F32: exact for sources of up to 24 bits
+	default: { // FLOW_F32: exact for sources of up to 24 bits
 		float scale = 1.0f / (float)((int64_t)1 << (rt->src_bits - 1));
 		for (i = 0; i < n; i++) {
 			float f = (float)w[i] * scale;
@@ -124,19 +124,19 @@ static inline void swara_copy_exact(const struct swara_rt *rt, uint8_t *dst, con
 #if defined(__GNUC__) && !defined(__clang__)
 __attribute__((optimize("fp-contract=off")))
 #endif
-static inline void swara_scale(struct swara_rt *rt, uint8_t *dst, const int32_t *w, uint64_t n,
+static inline void flow_scale(struct flow_rt *rt, uint8_t *dst, const int32_t *w, uint64_t n,
                                double from, double step, uint64_t frame) {
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
 	uint32_t ch = rt->channels;
 	uint32_t rng = rt->rng;
-	uint32_t bits = rt->enc == SWARA_F32 ? 32 : swara_enc_bytes(rt->enc) * 8;
+	uint32_t bits = rt->enc == FLOW_F32 ? 32 : flow_enc_bytes(rt->enc) * 8;
 	double to_device;
 	double hi = (double)(((int64_t)1 << (bits - 1)) - 1);
 	double lo = -hi - 1.0;
 	uint64_t i;
-	if (rt->enc == SWARA_F32)
+	if (rt->enc == FLOW_F32)
 		to_device = rt->src_float ? 1.0 : ldexp(1.0, 1 - (int)rt->src_bits);
 	else if (rt->src_float)
 		to_device = (double)((int64_t)1 << (bits - 1));
@@ -154,7 +154,7 @@ static inline void swara_scale(struct swara_rt *rt, uint8_t *dst, const int32_t 
 			x = (double)w[i];
 		}
 		y = x * g * to_device;
-		if (rt->enc == SWARA_F32) {
+		if (rt->enc == FLOW_F32) {
 			float f = (float)y;
 			memcpy(dst + 4 * i, &f, 4);
 			continue;
@@ -174,12 +174,12 @@ static inline void swara_scale(struct swara_rt *rt, uint8_t *dst, const int32_t 
 			y = lo;
 		v = (int32_t)y;
 		switch (rt->enc) {
-		case SWARA_S16: {
+		case FLOW_S16: {
 			int16_t s = (int16_t)v;
 			memcpy(dst + 2 * i, &s, 2);
 			break;
 		}
-		case SWARA_S24:
+		case FLOW_S24:
 			dst[3 * i] = (uint8_t)v;
 			dst[3 * i + 1] = (uint8_t)(v >> 8);
 			dst[3 * i + 2] = (uint8_t)(v >> 16);
@@ -193,10 +193,10 @@ static inline void swara_scale(struct swara_rt *rt, uint8_t *dst, const int32_t 
 
 // Fills dst with `frames` frames and returns how many came from the ring;
 // the rest is silence. This is the body of the device callback.
-static inline uint32_t swara_rt_render(struct swara_rt *rt, uint8_t *dst, uint32_t frames) {
-	struct swara_ring_state *st = rt->st;
+static inline uint32_t flow_rt_render(struct flow_rt *rt, uint8_t *dst, uint32_t frames) {
+	struct flow_ring_state *st = rt->st;
 	uint32_t ch = rt->channels;
-	uint32_t sample = swara_enc_bytes(rt->enc);
+	uint32_t sample = flow_enc_bytes(rt->enc);
 	uint64_t size = rt->mask + 1;
 	uint64_t r, s, end, w, n, at, first, got;
 	uint64_t gain_bits;
@@ -232,17 +232,17 @@ static inline uint32_t swara_rt_render(struct swara_rt *rt, uint8_t *dst, uint32
 	if (n == 0) {
 		// nothing to convert
 	} else if (from == 1.0 && target == 1.0 && rt->exact) {
-		swara_copy_exact(rt, dst, rt->data + at, first);
-		swara_copy_exact(rt, dst + first * sample, rt->data, n - first);
+		flow_copy_exact(rt, dst, rt->data + at, first);
+		flow_copy_exact(rt, dst + first * sample, rt->data, n - first);
 		__atomic_store_n(&rt->dithered, 0, __ATOMIC_RELAXED);
 	} else if (from == 0.0 && target == 0.0) {
 		memset(dst, 0, n * sample);
 		__atomic_store_n(&rt->dithered, 0, __ATOMIC_RELAXED);
 	} else {
 		double step = (target - from) / (double)got;
-		swara_scale(rt, dst, rt->data + at, first, from, step, 0);
-		swara_scale(rt, dst + first * sample, rt->data, n - first, from, step, first / ch);
-		__atomic_store_n(&rt->dithered, rt->enc != SWARA_F32, __ATOMIC_RELAXED);
+		flow_scale(rt, dst, rt->data + at, first, from, step, 0);
+		flow_scale(rt, dst + first * sample, rt->data, n - first, from, step, first / ch);
+		__atomic_store_n(&rt->dithered, rt->enc != FLOW_F32, __ATOMIC_RELAXED);
 	}
 	if (got) {
 		rt->primed = 1;

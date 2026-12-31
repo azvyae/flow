@@ -114,7 +114,7 @@ func TestSanitiseGeometry(t *testing.T) {
 
 func TestGeometryRoundTrip(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	path := filepath.Join(t.TempDir(), "swara", "window.json")
+	path := filepath.Join(t.TempDir(), "flow", "window.json")
 
 	if got := readGeometry(path, logger); got != defaultGeometry() {
 		t.Errorf("without a file got %+v, want the default", got)

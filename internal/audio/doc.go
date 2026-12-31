@@ -1,4 +1,4 @@
-// Package audio is Swara's local playback engine: it decodes audio files in
+// Package audio is Flow's local playback engine: it decodes audio files in
 // pure Go and plays them through the system's audio service without
 // touching the samples.
 //

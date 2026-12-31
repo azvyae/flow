@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/azvyae/swara/internal/audio/output"
+	"github.com/azvyae/flow/internal/audio/output"
 )
 
 func TestPlayWithoutAnAudioSystem(t *testing.T) {

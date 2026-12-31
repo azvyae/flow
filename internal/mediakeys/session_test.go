@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // fakeBackend records what the session shows to "the system".
@@ -328,7 +328,7 @@ func TestJumped(t *testing.T) {
 func TestArtwork(t *testing.T) {
 	opts := Options{ArtworkPath: func(u string) string {
 		if u == "/artwork/abc?s=512" {
-			return "/var/cache/swara/abc-512.jpg"
+			return "/var/cache/flow/abc-512.jpg"
 		}
 		return ""
 	}}
@@ -337,7 +337,7 @@ func TestArtwork(t *testing.T) {
 		url          string
 		file, remote string
 	}{
-		{opts, "/artwork/abc?s=512", "/var/cache/swara/abc-512.jpg", ""},
+		{opts, "/artwork/abc?s=512", "/var/cache/flow/abc-512.jpg", ""},
 		{opts, "/artwork/unknown", "", ""},
 		{opts, "https://i.scdn.co/image/ab67616d", "", "https://i.scdn.co/image/ab67616d"},
 		{Options{}, "/artwork/abc?s=512", "", ""},
@@ -353,8 +353,8 @@ func TestArtwork(t *testing.T) {
 
 func TestFileURL(t *testing.T) {
 	for path, want := range map[string]string{
-		"/home/user/.cache/swara/art/a b#1.jpg": "file:///home/user/.cache/swara/art/a%20b%231.jpg",
-		"C:/Users/user/AppData/art.png":         "file:///C:/Users/user/AppData/art.png",
+		"/home/user/.cache/flow/art/a b#1.jpg": "file:///home/user/.cache/flow/art/a%20b%231.jpg",
+		"C:/Users/user/AppData/art.png":        "file:///C:/Users/user/AppData/art.png",
 	} {
 		if got := fileURL(path); got != want {
 			t.Errorf("fileURL(%q) = %q, want %q", path, got, want)

@@ -36,7 +36,7 @@ type windowGeometry struct {
 	Maximised   bool `json:"maximised"`
 }
 
-// windowState keeps windowGeometry current while Swara runs.
+// windowState keeps windowGeometry current while Flow runs.
 type windowState struct {
 	windowGeometry
 
@@ -47,13 +47,13 @@ type windowState struct {
 	pending *time.Timer
 }
 
-// windowStatePath is <user config dir>/swara/window.json.
+// windowStatePath is <user config dir>/flow/window.json.
 func windowStatePath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the configuration folder: %w", err)
 	}
-	return filepath.Join(dir, "swara", "window.json"), nil
+	return filepath.Join(dir, "flow", "window.json"), nil
 }
 
 // loadWindowState returns the stored geometry, or the default size centred

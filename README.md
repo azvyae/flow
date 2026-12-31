@@ -1,6 +1,6 @@
-# Swara
+# Flow
 
-Swara is a desktop music player for local files and Spotify. It tries to pass audio from the source to the output device unchanged, and it shows what happens to the audio on the way. It runs on Linux, macOS and Windows and is open source (MIT).
+Flow is a desktop music player for local files and Spotify. It tries to pass audio from the source to the output device unchanged, and it shows what happens to the audio on the way. It runs on Linux, macOS and Windows and is open source (MIT).
 
 ## What it plays
 
@@ -11,66 +11,66 @@ A queue holds either local tracks or Spotify tracks, never both.
 
 ## What "lossless" means on each system
 
-The **signal path** view in Swara shows the format of the source, what is sent to the device, and whether the two are identical. When they are not, it says why (resampling, volume, a shared device, Bluetooth, a lossy source).
+The **signal path** view in Flow shows the format of the source, what is sent to the device, and whether the two are identical. When they are not, it says why (resampling, volume, a shared device, Bluetooth, a lossy source).
 
 | System | Wired and USB output | Bluetooth |
 |---|---|---|
-| Linux | PipeWire. The device is switched to the file's sample rate; exclusive access is optional. | Swara shows the codec in use and lets you choose **LDAC** and its quality, through PipeWire. |
-| Windows | WASAPI. The device is switched to the file's sample rate; exclusive access is optional. | Windows has no built-in LDAC, and Swara cannot change the codec. |
-| macOS | Core Audio. The device is switched to the file's sample rate; exclusive access is optional. | macOS has no LDAC, and Swara cannot change the codec. |
+| Linux | PipeWire. The device is switched to the file's sample rate; exclusive access is optional. | Flow shows the codec in use and lets you choose **LDAC** and its quality, through PipeWire. |
+| Windows | WASAPI. The device is switched to the file's sample rate; exclusive access is optional. | Windows has no built-in LDAC, and Flow cannot change the codec. |
+| macOS | Core Audio. The device is switched to the file's sample rate; exclusive access is optional. | macOS has no LDAC, and Flow cannot change the codec. |
 
 LDAC compresses audio with loss. For bit-perfect playback, use a compatible wired output and check the signal path.
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/azvyae/swara/releases/latest).
+Download the file for your system from the [latest release](https://github.com/azvyae/flow/releases/latest).
 
 ### Linux
 
-Swara uses the GTK 4, WebKitGTK 6.0 and PipeWire that your distribution provides: Ubuntu 24.04 or later, Debian 13 or later, Fedora 40 or later.
+Flow uses the GTK 4, WebKitGTK 6.0 and PipeWire that your distribution provides: Ubuntu 24.04 or later, Debian 13 or later, Fedora 40 or later.
 
 | File | For | Install |
 |---|---|---|
-| `Swara-linux-amd64.deb` | Ubuntu, Debian | `sudo apt install ./Swara-linux-amd64.deb` |
-| `Swara-linux-x86_64.rpm` | Fedora | `sudo dnf install ./Swara-linux-x86_64.rpm` |
-| `Swara-linux-x86_64.AppImage` | other distributions | `chmod +x Swara-linux-x86_64.AppImage`, then run it |
+| `Flow-linux-amd64.deb` | Ubuntu, Debian | `sudo apt install ./Flow-linux-amd64.deb` |
+| `Flow-linux-x86_64.rpm` | Fedora | `sudo dnf install ./Flow-linux-x86_64.rpm` |
+| `Flow-linux-x86_64.AppImage` | other distributions | `chmod +x Flow-linux-x86_64.AppImage`, then run it |
 
-The AppImage contains Swara only. It does not bundle WebKitGTK, GTK or PipeWire, so those must be installed; if one is missing, Swara says which. On Ubuntu 24.04 use the `.deb`: it installs the AppArmor profile that WebKitGTK's sandbox needs there, which an AppImage cannot do.
+The AppImage contains Flow only. It does not bundle WebKitGTK, GTK or PipeWire, so those must be installed; if one is missing, Flow says which. On Ubuntu 24.04 use the `.deb`: it installs the AppArmor profile that WebKitGTK's sandbox needs there, which an AppImage cannot do.
 
 ### macOS
 
-`Swara-macos.dmg` runs on macOS 13 or later, on Apple Silicon and Intel. Open it and drag Swara to Applications.
+`Flow-macos.dmg` runs on macOS 13 or later, on Apple Silicon and Intel. Open it and drag Flow to Applications.
 
-Swara is not signed with an Apple Developer ID, so macOS refuses to open it the first time. Try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway** next to the message about Swara. Or remove the download mark in Terminal:
+Flow is not signed with an Apple Developer ID, so macOS refuses to open it the first time. Try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway** next to the message about Flow. Or remove the download mark in Terminal:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Swara.app
+xattr -dr com.apple.quarantine /Applications/Flow.app
 ```
 
 ### Windows
 
-`Swara-windows-setup.exe` runs on Windows 10 and 11 (64-bit). It installs for your user account without administrator rights, and installs Microsoft's WebView2 runtime if it is missing.
+`Flow-windows-setup.exe` runs on Windows 10 and 11 (64-bit). It installs for your user account without administrator rights, and installs Microsoft's WebView2 runtime if it is missing.
 
 The installer is not code signed, so SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
 ## Connecting Spotify
 
-Spotify playback needs the following items. See [Privacy in Swara](PRIVACY.md) before connecting.
+Spotify playback needs the following items. See [Privacy in Flow](PRIVACY.md) before connecting.
 
 1. A **Spotify Premium** account.
-2. Your own **Spotify app**, which you register in Spotify's developer dashboard. Swara asks for its client ID.
-3. Your own copy of **Spotify Soloist**, downloaded from Spotify. Swara starts it for you but does not include it.
-4. A **Soloist API key** from the [developer dashboard](https://developer.spotify.com/dashboard/soloist). Enter it in Swara or use Soloist’s setup command.
+2. Your own **Spotify app**, which you register in Spotify's developer dashboard. Flow asks for its client ID.
+3. Your own copy of **Spotify Soloist**, downloaded from Spotify. Flow starts it for you but does not include it.
+4. A **Soloist API key** from the [developer dashboard](https://developer.spotify.com/dashboard/soloist). Enter it in Flow or use Soloist’s setup command.
 
-Soloist builds stop working 90 days after Spotify publishes them. Swara tells you before that happens; download a newer build then.
+Soloist builds stop working 90 days after Spotify publishes them. Flow tells you before that happens; download a newer build then.
 
 Step by step: [docs/spotify.md](docs/spotify.md).
 
 ### Spotify policy
 
-- Swara never mixes Spotify audio with other audio: no crossfade or overlap between Spotify and local tracks, and no queue that holds both.
-- Swara is free. It has no ads and nothing to buy.
-- Swara is not affiliated with or endorsed by Spotify.
+- Flow never mixes Spotify audio with other audio: no crossfade or overlap between Spotify and local tracks, and no queue that holds both.
+- Flow is free. It has no ads and nothing to buy.
+- Flow is not affiliated with or endorsed by Spotify.
 
 ## Build from source
 
@@ -90,7 +90,7 @@ On macOS you need the Xcode command line tools. Windows needs nothing more to bu
 
 | Command | Result |
 |---|---|
-| `wails3 dev` | runs Swara and reloads it when the code changes |
+| `wails3 dev` | runs Flow and reloads it when the code changes |
 | `wails3 build` | the program, in `bin/` |
 | `wails3 task package` | the release files for the system you are on, in `bin/` (on Linux also needs `squashfs-tools`) |
 | `go test ./...` | runs the tests |
@@ -103,7 +103,7 @@ The app icon is `build/appicon.png` (1024 x 1024). After replacing it, this rege
 wails3 task icons
 ```
 
-How Swara is put together, and what it deliberately leaves out, is in [docs/SPEC.md](docs/SPEC.md).
+How Flow is put together, and what it deliberately leaves out, is in [docs/SPEC.md](docs/SPEC.md).
 
 ## Licence
 

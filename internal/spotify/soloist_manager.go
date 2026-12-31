@@ -29,7 +29,7 @@ const (
 	NormalizationLoud   NormalizationMode = "loud"
 )
 
-// NormalizationFor maps Swara's on/off setting to a Soloist mode. Off means
+// NormalizationFor maps Flow's on/off setting to a Soloist mode. Off means
 // Soloist does not change the samples for loudness.
 func NormalizationFor(on bool) NormalizationMode {
 	if on {
@@ -40,7 +40,7 @@ func NormalizationFor(on bool) NormalizationMode {
 
 // DefaultDeviceName is the name the Soloist device gets in Spotify's device
 // picker when none is configured.
-const DefaultDeviceName = "Swara"
+const DefaultDeviceName = "Flow"
 
 // Options are Soloist's start-up settings. Changing any of them restarts
 // Soloist, because it reads them only from its command line.
@@ -60,7 +60,7 @@ type Options struct {
 	// its output; the application then has to apply volume and mute itself.
 	VolumePassthrough bool
 	// InitialVolume is the volume Soloist starts at, 0 to 100. nil means the
-	// last volume Swara saw, or Soloist's default (40) on the first start.
+	// last volume Flow saw, or Soloist's default (40) on the first start.
 	InitialVolume *int
 	// DataDir and CacheDir override Soloist's own directories. "" keeps
 	// Soloist's defaults, which is where "soloist setup-api-key" run in a
@@ -117,7 +117,7 @@ func validIntegratorName(s string) bool {
 }
 
 // soloistArgs builds Soloist's command line. The WebSocket is always bound
-// to the loopback address, on the port Swara chose for this start. The API
+// to the loopback address, on the port Flow chose for this start. The API
 // key is never passed here: command lines are visible to other programs.
 func soloistArgs(o Options, port int, volume *int) []string {
 	args := []string{
@@ -200,7 +200,7 @@ func (s SoloistStatus) run() int {
 	return 0
 }
 
-// ManagerConfig tunes the supervisor. The zero value is what Swara uses.
+// ManagerConfig tunes the supervisor. The zero value is what Flow uses.
 type ManagerConfig struct {
 	Logger *slog.Logger
 	// Backoff is the wait before restart number n (1, 2, ...) after Soloist
@@ -252,7 +252,7 @@ func (c ManagerConfig) withDefaults() ManagerConfig {
 
 // Soloist finds, runs and supervises the user's Soloist executable and
 // talks to its WebSocket. It is safe for concurrent use. Close must be
-// called before Swara exits.
+// called before Flow exits.
 type Soloist struct {
 	cfg  ManagerConfig
 	log  *slog.Logger
@@ -634,7 +634,7 @@ func (m *Soloist) waitBackoff(d time.Duration, gen uint64) bool {
 type runKind int
 
 const (
-	runStopped runKind = iota // stopped because Swara asked
+	runStopped runKind = iota // stopped because Flow asked
 	runParked                 // cannot run until the user does something
 	runExited                 // stopped by itself
 )
@@ -730,7 +730,7 @@ func (m *Soloist) runOnce(gen uint64, path string, opts Options, volume *int) ru
 	defer group.close()
 
 	// Soloist's own output stays in memory, a few lines of it, so a failed
-	// start can be explained. It is not written to Swara's log: it can name
+	// start can be explained. It is not written to Flow's log: it can name
 	// what is playing, and nothing from Spotify goes to disk.
 	tail := &tailBuffer{max: 4096}
 	cmd := exec.Command(info.Path, soloistArgs(opts, port, volume)...)
@@ -896,7 +896,7 @@ func (m *Soloist) connectLoop(ctx context.Context, endpoint string, unreachable 
 }
 
 // logReason describes why Soloist stopped without quoting what it printed:
-// Soloist's output can name what is playing, and Swara's log may be a file.
+// Soloist's output can name what is playing, and Flow's log may be a file.
 func logReason(err error) string {
 	var xe *ExitError
 	if errors.As(err, &xe) {
@@ -1145,7 +1145,7 @@ func validAPIKey(key string) bool {
 // SetupAPIKey saves the user's own Soloist API key by running
 // "soloist setup-api-key" and writing the key to its standard input, the
 // way the command-line reference describes for scripts. Soloist stores the
-// key in its data directory; Swara keeps no copy, never logs it and never
+// key in its data directory; Flow keeps no copy, never logs it and never
 // puts it on a command line. Soloist is stopped for the duration, as the
 // reference asks, and started again afterwards if it was running.
 //

@@ -7,7 +7,7 @@ frontend/node_modules/
 .task/
 .wails/
 
-# Windows: the resource file linked into swara.exe and what the installer build downloads
+# Windows: the resource file linked into flow.exe and what the installer build downloads
 *.syso
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 build/windows/nsis/tmp/

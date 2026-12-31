@@ -3,8 +3,8 @@ package audio
 import (
 	"context"
 
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Devices lists the audio output devices of the system. Device IDs are the

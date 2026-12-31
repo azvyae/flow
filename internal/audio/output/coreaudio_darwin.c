@@ -262,7 +262,7 @@ struct ca_monitor *ca_monitor_open(int fd, OSStatus *status) {
 		free(m);
 		return NULL;
 	}
-	m->queue = dispatch_queue_create("dev.azvya.swara.coreaudio", DISPATCH_QUEUE_SERIAL);
+	m->queue = dispatch_queue_create("dev.azvya.flow.coreaudio", DISPATCH_QUEUE_SERIAL);
 	if (!m->queue) {
 		free(m);
 		return NULL;
@@ -310,7 +310,7 @@ void ca_monitor_close(struct ca_monitor *m) {
 }
 
 struct ca_stream {
-	struct swara_rt rt;
+	struct flow_rt rt;
 	struct ca_monitor *monitor;
 	AudioDeviceID device;
 	AudioStreamID *streams;
@@ -339,7 +339,7 @@ static uint32_t encoding(AudioStreamBasicDescription f) {
 		return 0;
 	UInt32 bytes = f.mBytesPerFrame / f.mChannelsPerFrame;
 	if (f.mFormatFlags & kAudioFormatFlagIsFloat)
-		return f.mBitsPerChannel == 32 && bytes == 4 ? SWARA_F32 : 0;
+		return f.mBitsPerChannel == 32 && bytes == 4 ? FLOW_F32 : 0;
 	if (!(f.mFormatFlags & kAudioFormatFlagIsSignedInteger))
 		return 0;
 	// The renderer writes left-aligned full-width words. This also covers
@@ -347,9 +347,9 @@ static uint32_t encoding(AudioStreamBasicDescription f) {
 	if (f.mBitsPerChannel != bytes * 8 && !(f.mFormatFlags & kAudioFormatFlagIsAlignedHigh))
 		return 0;
 	switch (bytes) {
-	case 2: return SWARA_S16;
-	case 3: return SWARA_S24;
-	case 4: return SWARA_S32;
+	case 2: return FLOW_S16;
+	case 3: return FLOW_S24;
+	case 4: return FLOW_S32;
 	default: return 0;
 	}
 }
@@ -366,8 +366,8 @@ static bool same_format(AudioStreamBasicDescription a, AudioStreamBasicDescripti
 static bool holds(AudioStreamBasicDescription f, const struct ca_config *cfg) {
 	uint32_t enc = encoding(f);
 	return enc && f.mSampleRate == cfg->rate && f.mChannelsPerFrame == cfg->channels &&
-	       (cfg->is_float ? enc == SWARA_F32 :
-		enc == SWARA_F32 ? cfg->bits <= 24 : cfg->bits <= f.mBitsPerChannel);
+	       (cfg->is_float ? enc == FLOW_F32 :
+		enc == FLOW_F32 ? cfg->bits <= 24 : cfg->bits <= f.mBitsPerChannel);
 }
 
 static OSStatus set_rate(AudioDeviceID id, double rate) {
@@ -432,7 +432,7 @@ static OSStatus direct_render(AudioDeviceID id, const AudioTimeStamp *now, const
 	UInt32 stride = s->direct_format.mBytesPerFrame;
 	if (!b->mData || b->mNumberChannels != s->rt.channels || b->mDataByteSize % stride)
 		return noErr;
-	UInt32 got = swara_rt_render(&s->rt, b->mData, b->mDataByteSize / stride);
+	UInt32 got = flow_rt_render(&s->rt, b->mData, b->mDataByteSize / stride);
 	if (got)
 		time_block(s, time, got, 0);
 	return noErr;
@@ -547,7 +547,7 @@ static OSStatus source_render(void *ref, AudioUnitRenderActionFlags *flags, cons
 	if (!buffer->mData)
 		buffer->mData = s->scratch;
 	buffer->mDataByteSize = frames * stride;
-	UInt32 got = swara_rt_render(&s->rt, buffer->mData, frames);
+	UInt32 got = flow_rt_render(&s->rt, buffer->mData, frames);
 	s->cycle_got += got;
 	if (!got)
 		*flags |= kAudioUnitRenderAction_OutputIsSilence;
@@ -657,7 +657,7 @@ static OSStatus open_shared(struct ca_stream *s, const struct ca_config *cfg, co
 	    range.mMaximum > max_frames && range.mMaximum <= UINT32_MAX)
 		max_frames = (UInt32)range.mMaximum;
 
-	s->rt.enc = SWARA_F32;
+	s->rt.enc = FLOW_F32;
 	s->rt.exact = cfg->is_float || cfg->bits <= 24;
 	if (s->source_rate != s->graph_rate) {
 		*op = "create the Core Audio sample-rate converter";
@@ -735,9 +735,9 @@ struct ca_stream *ca_open(AudioDeviceID id, const struct ca_config *cfg, struct 
 	s->monitor = monitor;
 	s->source_rate = cfg->rate;
 	s->streams = output_streams(id, &s->stream_count);
-	s->rt = (struct swara_rt){.st = cfg->ring_state, .data = cfg->ring_data, .mask = cfg->ring_mask,
+	s->rt = (struct flow_rt){.st = cfg->ring_state, .data = cfg->ring_data, .mask = cfg->ring_mask,
 	                         .channels = cfg->channels, .src_bits = cfg->bits, .src_float = cfg->is_float};
-	swara_rt_init(&s->rt);
+	flow_rt_init(&s->rt);
 	mach_timebase_info_data_t timebase;
 	mach_timebase_info(&timebase);
 	s->ticks_per_second = 1e9 * timebase.denom / timebase.numer;
@@ -832,7 +832,7 @@ OSStatus ca_close(struct ca_stream *s, int *quiesced) {
 }
 
 int ca_is_exclusive(const struct ca_stream *s) { return s->hog; }
-void ca_gain(struct ca_stream *s, double gain) { swara_rt_set_gain(&s->rt, gain); }
+void ca_gain(struct ca_stream *s, double gain) { flow_rt_set_gain(&s->rt, gain); }
 int64_t ca_delay(struct ca_stream *s) { return s->started ? pending_frames(s) : s->stopped_delay; }
 
 static int nonunity(AudioDeviceID id, UInt32 channel) {

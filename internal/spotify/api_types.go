@@ -1,6 +1,6 @@
 package spotify
 
-// Wire types of the Web API, limited to the fields Swara shows. Field names
+// Wire types of the Web API, limited to the fields Flow shows. Field names
 // follow the Personal tier's OpenAPI description of December 2026.
 
 type apiImage struct {
@@ -45,7 +45,7 @@ type apiShow struct {
 }
 
 // apiTrack is a track, or an episode where a playlist holds one: the two
-// share the fields Swara needs, and Type tells them apart.
+// share the fields Flow needs, and Type tells them apart.
 type apiTrack struct {
 	Type         string          `json:"type"`
 	ID           string          `json:"id"`

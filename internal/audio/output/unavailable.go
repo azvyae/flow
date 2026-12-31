@@ -3,7 +3,7 @@ package output
 import (
 	"context"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Unavailable stands in for an audio system that could not be reached, so

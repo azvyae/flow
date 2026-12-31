@@ -5,22 +5,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
-// artworkTarget is the width Swara prefers for Spotify images: wide enough
+// artworkTarget is the width Flow prefers for Spotify images: wide enough
 // for the largest place artwork is shown, without asking for more.
 const artworkTarget = 640
 
-// LikedSongsURI is the context Swara uses for the user's Liked Songs. It is
-// Swara's own name for that list (core.PlayRequest), not a URI that
+// LikedSongsURI is the context Flow uses for the user's Liked Songs. It is
+// Flow's own name for that list (core.PlayRequest), not a URI that
 // Spotify's public interfaces accept as a context.
 const LikedSongsURI = "spotify:collection"
 
 // URIKind is the type part of a Spotify URI.
 type URIKind string
 
-// The kinds of Spotify URI Swara handles.
+// The kinds of Spotify URI Flow handles.
 const (
 	KindTrack    URIKind = "track"
 	KindAlbum    URIKind = "album"
@@ -262,7 +262,7 @@ func mapPlaylist(p *apiPlaylist) core.Playlist {
 		Owner:       p.Owner.ID,
 		ArtworkURL:  pickImage(p.Images, artworkTarget),
 		ExternalURL: externalURL(p.ExternalURLs, p.URI),
-		// Swara asks for no playlist-modify scope, so no Spotify playlist
+		// Flow asks for no playlist-modify scope, so no Spotify playlist
 		// can be edited from it.
 		Editable: false,
 		Tracks:   []core.Track{},

@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
 Version=1.5
-Name=Swara
+Name=Flow
 GenericName=Music Player
 Comment=Lossless music player for Spotify and local files
-Exec=swara
-Icon=dev.azvya.swara
+Exec=flow
+Icon=dev.azvya.flow
 Terminal=false
 Categories=AudioVideo;Audio;Player;GTK;
 Keywords=music;audio;player;lossless;flac;spotify;
 StartupNotify=true
-StartupWMClass=dev.azvya.swara
+StartupWMClass=dev.azvya.flow
 SingleMainWindow=true

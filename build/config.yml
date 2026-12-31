@@ -1,4 +1,4 @@
-# Swara's identity and version: the one place they are written.
+# Flow's identity and version: the one place they are written.
 #
 # The version is read from here by the build (it ends up in the program, the
 # packages, Info.plist and the Windows version resource) and checked against
@@ -7,12 +7,12 @@ version: '3'
 
 info:
   companyName: "Azvya"
-  productName: "Swara"
-  productIdentifier: "dev.azvya.swara"
+  productName: "Flow"
+  productIdentifier: "dev.azvya.flow"
   description: "Lossless music player for Spotify and local files"
   copyright: "© 2026 Azvya Erstevan"
   comments: "Lossless music player for Spotify and local files"
-  version: "0.1.0"
+  version: "0.2.0"
 
 # `wails3 dev`: rebuild and restart when Go code changes; Vite reloads the interface itself.
 dev_mode:

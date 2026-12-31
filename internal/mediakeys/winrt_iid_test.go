@@ -13,7 +13,7 @@ func TestParameterizedIID(t *testing.T) {
 			t.Errorf("%s = %s, want %s", signature, got, want)
 		}
 	}
-	// The two delegates Swara implements, as listed in Windows.Media.h of
+	// The two delegates Flow implements, as listed in Windows.Media.h of
 	// the Windows SDK (10.0.26100.0).
 	if got, want := buttonHandlerIID().String(), "0557e996-7b23-5bae-aa81-ea0d671143a4"; got != want {
 		t.Errorf("button handler = %s, want %s", got, want)

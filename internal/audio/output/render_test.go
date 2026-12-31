@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/azvyae/swara/internal/audio/ring"
+	"github.com/azvyae/flow/internal/audio/ring"
 )
 
 func TestEmptyCallbackPreservesGain(t *testing.T) {

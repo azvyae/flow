@@ -23,26 +23,26 @@ func TestSoloistArgs(t *testing.T) {
 	}{
 		{
 			name: "defaults bind the socket to loopback",
-			want: []string{"--device-name", "Swara", "--ws", "127.0.0.1:4242"},
+			want: []string{"--device-name", "Flow", "--ws", "127.0.0.1:4242"},
 		},
 		{
 			name: "everything",
 			opts: Options{
 				DeviceName: "  Living room  ", AudioDevice: "alsa_output.usb-dac", Exclusive: true,
 				Normalization: NormalizationOff, VolumePassthrough: true,
-				DataDir: "/data", CacheDir: "/cache", IntegratorName: "Swara",
+				DataDir: "/data", CacheDir: "/cache", IntegratorName: "Flow",
 			},
 			volume: &vol,
 			want: []string{"--device-name", "Living room", "--ws", "127.0.0.1:4242",
 				"--audio-device", "alsa_output.usb-dac", "--exclusive",
 				"--volume-normalization", "off", "--volume-passthrough", "--initial-volume", "25",
-				"--data-dir", "/data", "--cache-dir", "/cache", "--integrator-name", "Swara"},
+				"--data-dir", "/data", "--cache-dir", "/cache", "--integrator-name", "Flow"},
 		},
 		{
 			name:   "volume is clamped and a bad integrator name is left out",
 			opts:   Options{IntegratorName: "not allowed!", Normalization: NormalizationFor(true)},
 			volume: &loud,
-			want: []string{"--device-name", "Swara", "--ws", "127.0.0.1:4242",
+			want: []string{"--device-name", "Flow", "--ws", "127.0.0.1:4242",
 				"--volume-normalization", "normal", "--initial-volume", "100"},
 		},
 	}
@@ -565,7 +565,7 @@ func TestSocketReconnectsWhileTheProcessLives(t *testing.T) {
 	}
 }
 
-// When Soloist cannot open its WebSocket it runs without one. Swara cannot
+// When Soloist cannot open its WebSocket it runs without one. Flow cannot
 // use it like that and replaces it.
 func TestUnreachableSocketReplacesTheProcess(t *testing.T) {
 	f := installFake(t, fakeSettings{NoWebSocket: true})

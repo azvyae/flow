@@ -7,7 +7,7 @@ package main
 #include <gtk/gtk.h>
 #include <stdlib.h>
 
-static void swara_set_title(void *window, const char *title) {
+static void flow_set_title(void *window, const char *title) {
 	gtk_window_set_title(GTK_WINDOW(window), title);
 }
 */
@@ -23,7 +23,7 @@ import (
 
 // keepTitle gives the window its title. Wails 3.2 does not set one on a
 // frameless GTK window, so task bars and window lists would show the program
-// name ("dev.azvya.swara") instead of "Swara".
+// name ("dev.azvya.flow") instead of "Flow".
 func keepTitle(window *application.WebviewWindow, title string) {
 	var once sync.Once
 	// The first event that is certain to come after the GtkWindow exists.
@@ -36,7 +36,7 @@ func keepTitle(window *application.WebviewWindow, title string) {
 				}
 				text := C.CString(title)
 				defer C.free(unsafe.Pointer(text))
-				C.swara_set_title(native, text)
+				C.flow_set_title(native, text)
 			})
 		})
 	})

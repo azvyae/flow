@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // serviceRig is a whole Service against a fake Soloist and fake Spotify
@@ -302,7 +302,7 @@ func TestServiceCloseStopsSoloist(t *testing.T) {
 	if err := r.svc.Close(); err != nil {
 		t.Errorf("second Close: %v", err)
 	}
-	// The token stays: closing Swara is not signing out.
+	// The token stays: closing Flow is not signing out.
 	if tok, _ := r.web.store.Load(ctx); tok == nil {
 		t.Error("Close removed the token")
 	}

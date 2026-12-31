@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 type settingsFile struct {
@@ -31,7 +31,7 @@ func LoadSpotifyConfig(path string) (core.SpotifyConfig, error) {
 }
 
 func readSettingsFile(path string) (settingsFile, error) {
-	file := settingsFile{Settings: core.Settings{Appearance: "auto", ResumeOnStart: true}}
+	file := settingsFile{Settings: core.Settings{Appearance: "auto", ResumeOnStart: true, CloseToTray: true}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return file, nil
@@ -193,7 +193,7 @@ func writeSettingsFile(path string, file settingsFile) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create settings directory: %w", err)
 	}
-	temp, err := os.CreateTemp(dir, ".swara-settings-*")
+	temp, err := os.CreateTemp(dir, ".flow-settings-*")
 	if err != nil {
 		return fmt.Errorf("create settings file: %w", err)
 	}

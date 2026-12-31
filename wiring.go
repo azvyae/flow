@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/azvyae/swara/internal/app"
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library"
-	"github.com/azvyae/swara/internal/mediakeys"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/app"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library"
+	"github.com/azvyae/flow/internal/mediakeys"
+	"github.com/azvyae/flow/internal/spotify"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"log/slog"
 	"net/http"
@@ -21,7 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// shell is what the application shell hands to the rest of Swara.
+// shell is what the application shell hands to the rest of Flow.
 type shell struct {
 	app    *application.App
 	window *application.WebviewWindow
@@ -46,7 +46,7 @@ func wire(sh *shell) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(config, "swara")
+	dir := filepath.Join(config, "flow")
 	path := filepath.Join(dir, "settings.json")
 	initial, err := app.LoadSettings(path)
 	if err != nil {
@@ -57,7 +57,7 @@ func wire(sh *shell) error {
 		return fmt.Errorf("load Spotify configuration: %w", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	lib, err := library.Open(ctx, library.Options{DataDir: dir, CacheDir: filepath.Join(cache, "swara"), Prober: fileProber{}, Watch: true, Logger: sh.logger})
+	lib, err := library.Open(ctx, library.Options{DataDir: dir, CacheDir: filepath.Join(cache, "flow"), Prober: fileProber{}, Watch: true, Logger: sh.logger})
 	if err != nil {
 		cancel()
 		return fmt.Errorf("open library: %w", err)

@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestParseVersion(t *testing.T) {
-	config := []byte("version: '3'\n\ninfo:\n  productName: \"Swara\"\n  version: \"1.20.3\" # the app\n")
+	config := []byte("version: '3'\n\ninfo:\n  productName: \"Flow\"\n  version: \"1.20.3\" # the app\n")
 	got, err := parseVersion(config)
 	if err != nil || got != "1.20.3" {
 		t.Errorf("parseVersion = %q, %v; want 1.20.3", got, err)

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Capture is a backend with no device: every stream records the bytes a

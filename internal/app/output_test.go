@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/azvyae/swara/internal/bluetooth"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/bluetooth"
+	"github.com/azvyae/flow/internal/core"
 )
 
 type testBluetoothOutput struct {

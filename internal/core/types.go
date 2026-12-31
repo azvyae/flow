@@ -1,4 +1,4 @@
-// Package core holds the types shared by every Swara package and by the
+// Package core holds the types shared by every Flow package and by the
 // frontend (Wails generates TypeScript from them; JSON names are the contract).
 package core
 
@@ -165,7 +165,7 @@ type BluetoothInfo struct {
 	Codec             string           `json:"codec"`       // active codec ID, "" = unknown
 	CodecLabel        string           `json:"codecLabel"`  // "LDAC"
 	Available         []BluetoothCodec `json:"available"`   // empty when the OS cannot tell
-	CanSwitch         bool             `json:"canSwitch"`   // the OS lets Swara choose the codec
+	CanSwitch         bool             `json:"canSwitch"`   // the OS lets Flow choose the codec
 	LdacQuality       string           `json:"ldacQuality"` // auto, hq (990 kbps), sq (660), mq (330), "" = n/a
 	CanSetLdacQuality bool             `json:"canSetLdacQuality"`
 }
@@ -180,7 +180,7 @@ type OutputDevice struct {
 	Bluetooth   *BluetoothInfo `json:"bluetooth"`   // nil unless Kind == bluetooth
 }
 
-// OutputFormat is what Swara hands to the device.
+// OutputFormat is what Flow hands to the device.
 type OutputFormat struct {
 	SampleRate int  `json:"sampleRate"`
 	BitDepth   int  `json:"bitDepth"`
@@ -308,6 +308,7 @@ type Settings struct {
 	Exclusive      bool   `json:"exclusive"`      // take the device exclusively for bit-perfect output
 	Normalization  bool   `json:"normalization"`  // Spotify loudness normalization (off = untouched samples)
 	ResumeOnStart  bool   `json:"resumeOnStart"`
+	CloseToTray    bool   `json:"closeToTray"`    // closing the window keeps Flow playing in the tray
 }
 
 type AppInfo struct {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // commandBuffer is how many commands may wait for the player.

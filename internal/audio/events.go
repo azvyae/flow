@@ -3,8 +3,8 @@ package audio
 import (
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/output"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/output"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // EventKind says what an Event reports.

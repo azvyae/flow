@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags/tagtest"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
 )
 
 func TestOpenTwiceAndReopen(t *testing.T) {

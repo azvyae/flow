@@ -12,8 +12,8 @@ env:
 
 vars:
   # The program file. The product name people see is PRODUCT_NAME.
-  APP_NAME: "swara"
-  PRODUCT_NAME: "Swara"
+  APP_NAME: "flow"
+  PRODUCT_NAME: "Flow"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: "bun"
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'

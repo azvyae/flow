@@ -1,6 +1,6 @@
-# Installed as /etc/apparmor.d/swara by the deb package.
+# Installed as /etc/apparmor.d/flow by the deb package.
 #
-# Swara is not confined by this profile. Its only purpose is to let Swara, and
+# Flow is not confined by this profile. Its only purpose is to let Flow, and
 # the WebKitGTK sandbox helper (bubblewrap) it starts, create user namespaces
 # on systems that refuse them to programs without a profile (Ubuntu 24.04:
 # kernel.apparmor_restrict_unprivileged_userns = 1).
@@ -8,9 +8,9 @@
 abi <abi/4.0>,
 include <tunables/global>
 
-profile swara /usr/bin/swara flags=(unconfined) {
+profile flow /usr/bin/flow flags=(unconfined) {
   userns,
 
   # Site-specific additions and overrides.
-  include if exists <local/swara>
+  include if exists <local/flow>
 }

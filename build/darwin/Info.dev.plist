@@ -14,13 +14,13 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleName</key>
-    <string>Swara</string>
+    <string>Flow</string>
     <key>CFBundleDisplayName</key>
-    <string>Swara</string>
+    <string>Flow</string>
     <key>CFBundleExecutable</key>
-    <string>swara</string>
+    <string>flow</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.azvya.swara.dev</string>
+    <string>dev.azvya.flow.dev</string>
     <key>CFBundleShortVersionString</key>
     <string>0.0.0</string>
     <key>CFBundleVersion</key>

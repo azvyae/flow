@@ -1,5 +1,5 @@
-#ifndef SWARA_COREAUDIO_DARWIN_H
-#define SWARA_COREAUDIO_DARWIN_H
+#ifndef FLOW_COREAUDIO_DARWIN_H
+#define FLOW_COREAUDIO_DARWIN_H
 
 #include <CoreAudio/CoreAudio.h>
 #include "rt.h"
@@ -9,7 +9,7 @@ struct ca_stream;
 
 struct ca_config {
 	uint32_t rate, channels, bits, is_float;
-	struct swara_ring_state *ring_state;
+	struct flow_ring_state *ring_state;
 	int32_t *ring_data;
 	uint64_t ring_mask;
 };

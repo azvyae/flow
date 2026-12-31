@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/bluetooth"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/bluetooth"
+	"github.com/azvyae/flow/internal/core"
 )
 
 type bluetoothOutput interface {

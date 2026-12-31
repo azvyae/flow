@@ -4,13 +4,13 @@ includes:
   common: ../Taskfile.yml
 
 # Linux: the program, then three release files in bin/:
-#   Swara-linux-amd64.deb, Swara-linux-x86_64.rpm, Swara-linux-x86_64.AppImage
+#   Flow-linux-amd64.deb, Flow-linux-x86_64.rpm, Flow-linux-x86_64.AppImage
 # Building needs gcc and the GTK 4, WebKitGTK 6.0 and PipeWire headers
 # (see README, "Build from source").
 
 vars:
   # Wayland app_id, desktop file, icon and metainfo all carry this name.
-  DESKTOP_ID: "dev.azvya.swara"
+  DESKTOP_ID: "dev.azvya.flow"
   # Where packaging puts files it generates (bin/ is not in git).
   STAGE_DIR: "{{.BIN_DIR}}/linux"
 
@@ -68,7 +68,7 @@ tasks:
         sh: date -u +%Y-%m-%d
 
   create:deb:
-    summary: Creates bin/Swara-linux-<arch>.deb
+    summary: Creates bin/Flow-linux-<arch>.deb
     cmds:
       - wails3 tool package -name "{{.PRODUCT_NAME}}-linux-{{.DEB_ARCH}}" -format deb -config ./build/linux/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
     vars:
@@ -78,7 +78,7 @@ tasks:
       GOARCH: '{{.ARCH | default ARCH}}'
 
   create:rpm:
-    summary: Creates bin/Swara-linux-<arch>.rpm
+    summary: Creates bin/Flow-linux-<arch>.rpm
     cmds:
       - wails3 tool package -name "{{.PRODUCT_NAME}}-linux-{{.RPM_ARCH}}" -format rpm -config ./build/linux/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
     vars:
@@ -88,7 +88,7 @@ tasks:
       GOARCH: '{{.ARCH | default ARCH}}'
 
   create:appimage:
-    summary: Creates bin/Swara-linux-<arch>.AppImage (the program only; GTK, WebKitGTK and PipeWire come from the system)
+    summary: Creates bin/Flow-linux-<arch>.AppImage (the program only; GTK, WebKitGTK and PipeWire come from the system)
     cmds:
       - build/linux/appimage/build.sh
     env:

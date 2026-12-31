@@ -134,7 +134,7 @@ func vorbisComment(s Spec, pictureAsComment bool) []byte {
 	if pictureAsComment && len(s.Picture) > 0 {
 		add("METADATA_BLOCK_PICTURE", base64.StdEncoding.EncodeToString(flacPicture(s.Picture)))
 	}
-	vendor := "swara tagtest"
+	vendor := "flow tagtest"
 	out := append(le32(len(vendor)), vendor...)
 	out = append(out, le32(len(fields))...)
 	for _, f := range fields {

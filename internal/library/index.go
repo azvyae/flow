@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // scanned is one file, read and ready to be written to the index.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 const (
@@ -133,7 +133,7 @@ func TestNodeAwayDuringSwitch(t *testing.T) {
 	}
 }
 
-// A headset in call mode really uses a call codec. Swara says so and offers
+// A headset in call mode really uses a call codec. Flow says so and offers
 // the music codecs, but never the call codecs.
 func TestHeadsetInCallMode(t *testing.T) {
 	g := loadGraph(t, "headset-aac.json")
@@ -156,7 +156,7 @@ func TestHeadsetInCallMode(t *testing.T) {
 	}
 }
 
-func TestApplyReportsOnlyWhatSwaraShows(t *testing.T) {
+func TestApplyReportsOnlyWhatFlowShows(t *testing.T) {
 	raw, err := os.ReadFile("testdata/headset-ldac.json")
 	if err != nil {
 		t.Fatal(err)

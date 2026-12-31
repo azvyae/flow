@@ -3,7 +3,7 @@ version: '3'
 includes:
   common: ../Taskfile.yml
 
-# Windows: swara.exe, then bin/Swara-windows-setup.exe (NSIS, with the WebView2
+# Windows: flow.exe, then bin/Flow-windows-setup.exe (NSIS, with the WebView2
 # bootstrapper). The program is pure Go here: CGO_ENABLED=0, so it also cross
 # builds from Linux and macOS. Making the installer needs makensis (NSIS 3).
 
@@ -39,7 +39,7 @@ tasks:
       GOARCH: '{{.ARCH | default ARCH}}'
 
   generate:syso:
-    summary: Generates the .syso that gives swara.exe its icon, manifest and version resource
+    summary: Generates the .syso that gives flow.exe its icon, manifest and version resource
     dir: build
     cmds:
       - wails3 generate syso -arch {{.ARCH}} -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_{{.ARCH}}.syso
@@ -51,7 +51,7 @@ tasks:
       - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'
 
   package:
-    summary: Creates bin/Swara-windows-setup.exe
+    summary: Creates bin/Flow-windows-setup.exe
     deps:
       - task: build
     dir: build/windows/nsis

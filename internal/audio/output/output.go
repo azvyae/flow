@@ -13,8 +13,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/azvyae/swara/internal/audio/ring"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/ring"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Format describes PCM as the player produces it.
@@ -231,7 +231,7 @@ type Backend interface {
 	Close() error
 }
 
-// ErrNotSupported is returned on systems Swara has no audio backend for.
+// ErrNotSupported is returned on systems Flow has no audio backend for.
 var ErrNotSupported = errors.New("audio output is not supported on this system")
 
 // ErrDeviceNotFound is returned by Open when no device has the given ID.

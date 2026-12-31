@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 const (

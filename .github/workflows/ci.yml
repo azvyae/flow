@@ -35,7 +35,7 @@ jobs:
             race: "-race"
           - name: Windows
             runner: windows-2025
-            # Swara on Windows is pure Go (the Taskfile builds it with
+            # Flow on Windows is pure Go (the Taskfile builds it with
             # CGO_ENABLED=0), so it is vetted and tested that way too; the
             # race detector needs cgo.
             cgo: "0"
@@ -78,7 +78,7 @@ jobs:
         # main.go embeds frontend/dist, which is built further down.
         run: |
           mkdir -p frontend/dist
-          [ -e frontend/dist/index.html ] || echo '<!doctype html><title>Swara</title>' > frontend/dist/index.html
+          [ -e frontend/dist/index.html ] || echo '<!doctype html><title>Flow</title>' > frontend/dist/index.html
 
       - name: go vet
         env:
@@ -124,40 +124,40 @@ jobs:
         # Exactly what a release builds.
         run: wails3 task package
 
-      # Install the package the way a user does, start Swara and wait for the
+      # Install the package the way a user does, start Flow and wait for the
       # interface to report itself ready. The runners have no sound card, so
       # this also covers a computer without one.
       - name: Install and start (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y ./bin/Swara-linux-amd64.deb xvfb imagemagick
+          sudo apt-get install -y ./bin/Flow-linux-amd64.deb xvfb imagemagick
           mkdir -p smoke
           xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- bash -c '
-            swara 2> smoke/swara.log & sleep 15; import -window root smoke/linux.png; kill $! || true'
-          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
+            flow 2> smoke/flow.log & sleep 15; import -window root smoke/linux.png; kill $! || true'
+          cat smoke/flow.log; grep -q "interface ready" smoke/flow.log
 
       - name: Install and start (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir -p smoke
-          hdiutil attach -nobrowse -mountpoint /tmp/swara bin/Swara-macos.dmg
-          cp -R /tmp/swara/Swara.app /Applications/
-          codesign --verify --deep --strict /Applications/Swara.app
-          lipo -archs /Applications/Swara.app/Contents/MacOS/*
-          /Applications/Swara.app/Contents/MacOS/swara 2> smoke/swara.log & pid=$!
+          hdiutil attach -nobrowse -mountpoint /tmp/flow bin/Flow-macos.dmg
+          cp -R /tmp/flow/Flow.app /Applications/
+          codesign --verify --deep --strict /Applications/Flow.app
+          lipo -archs /Applications/Flow.app/Contents/MacOS/*
+          /Applications/Flow.app/Contents/MacOS/flow 2> smoke/flow.log & pid=$!
           sleep 15; screencapture -x smoke/macos.png || true; kill $pid || true
-          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
+          cat smoke/flow.log; grep -q "interface ready" smoke/flow.log
 
       - name: Install and start (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
-          Start-Process -Wait bin\Swara-windows-setup.exe -ArgumentList /S
-          $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter swara.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "swara.exe was not installed" }
+          Start-Process -Wait bin\Flow-windows-setup.exe -ArgumentList /S
+          $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter flow.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "flow.exe was not installed" }
           Write-Host $exe.FullName
-          $p = Start-Process $exe.FullName -RedirectStandardError smoke\swara.log -PassThru
+          $p = Start-Process $exe.FullName -RedirectStandardError smoke\flow.log -PassThru
           Start-Sleep 20
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -165,8 +165,8 @@ jobs:
           [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
           $img.Save("$PWD\smoke\windows.png")
           Stop-Process $p -ErrorAction SilentlyContinue
-          Get-Content smoke\swara.log
-          if (-not (Select-String -Quiet "interface ready" smoke\swara.log)) { throw "the interface never became ready" }
+          Get-Content smoke\flow.log
+          if (-not (Select-String -Quiet "interface ready" smoke\flow.log)) { throw "the interface never became ready" }
 
       - uses: actions/upload-artifact@v7
         if: always()

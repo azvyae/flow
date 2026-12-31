@@ -1,4 +1,4 @@
-// Package codec defines what every audio decoder in Swara looks like. The
+// Package codec defines what every audio decoder in Flow looks like. The
 // decoders themselves live in the sub-packages; package audio picks one by
 // looking at the file.
 package codec
@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Decoder turns one audio file into interleaved PCM.
@@ -34,7 +34,7 @@ type Decoder interface {
 	SeekFrame(frame int64) error
 }
 
-// ErrUnsupported is returned for a codec or a variant of a codec that Swara
+// ErrUnsupported is returned for a codec or a variant of a codec that Flow
 // cannot decode. Test with errors.Is.
 var ErrUnsupported = errors.New("unsupported codec")
 

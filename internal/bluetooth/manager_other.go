@@ -5,12 +5,12 @@ package bluetooth
 import (
 	"context"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Manager is the Bluetooth codec reporter. Outside Linux it knows nothing:
 // Windows and macOS choose the codec themselves and offer no public way to
-// read which one is in use, and Swara does not guess.
+// read which one is in use, and Flow does not guess.
 type Manager struct{}
 
 // New returns a Manager.

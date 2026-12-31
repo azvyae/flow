@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Swara's AppImage: the program, its desktop entry, icons and metainfo,
+# Builds Flow's AppImage: the program, its desktop entry, icons and metainfo,
 # packed as a SquashFS image behind the AppImage runtime.
 #
 # It does not bundle GTK, WebKitGTK or PipeWire (see AppRun and the README for
@@ -7,7 +7,7 @@
 #
 # Environment, set by build/linux/Taskfile.yml:
 #   BINARY         the built program
-#   DESKTOP_ID     dev.azvya.swara
+#   DESKTOP_ID     dev.azvya.flow
 #   METAINFO       the metainfo file with the version filled in
 #   OUTPUT         the AppImage to write
 #   APPIMAGE_ARCH  x86_64 (the only architecture released)
@@ -51,9 +51,9 @@ echo "$runtime_sha256  $runtime" | sha256sum --check --quiet || {
     exit 1
 }
 
-appdir="$WORK_DIR/Swara.AppDir"
+appdir="$WORK_DIR/Flow.AppDir"
 rm -rf "$appdir"
-install -D -m 0755 "$BINARY" "$appdir/usr/bin/swara"
+install -D -m 0755 "$BINARY" "$appdir/usr/bin/flow"
 install -D -m 0755 "$here/AppRun" "$appdir/AppRun"
 install -D -m 0644 "$linux_dir/$DESKTOP_ID.desktop" "$appdir/usr/share/applications/$DESKTOP_ID.desktop"
 install -D -m 0644 "$METAINFO" "$appdir/usr/share/metainfo/$DESKTOP_ID.metainfo.xml"
@@ -66,7 +66,7 @@ ln -s "usr/share/applications/$DESKTOP_ID.desktop" "$appdir/$DESKTOP_ID.desktop"
 ln -s "usr/share/icons/hicolor/256x256/apps/$DESKTOP_ID.png" "$appdir/$DESKTOP_ID.png"
 ln -s "$DESKTOP_ID.png" "$appdir/.DirIcon"
 
-image="$WORK_DIR/Swara.squashfs"
+image="$WORK_DIR/Flow.squashfs"
 rm -f "$image"
 mksquashfs "$appdir" "$image" -root-owned -noappend -no-progress -quiet \
     -comp zstd -Xcompression-level 19 -b 1M -processors 2

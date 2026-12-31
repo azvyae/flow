@@ -1,6 +1,6 @@
-# Swara: rules for agents
+# Flow: rules for agents
 
-Read `docs/SPEC.md` first. It says what Swara is, what is out of scope, and who owns which paths.
+Read `docs/SPEC.md` first. It says what Flow is, what is out of scope, and who owns which paths.
 
 ## Commands
 

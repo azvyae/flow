@@ -3,7 +3,7 @@
 # not depend on (build/linux/nfpm.yaml). It reads the libraries the program
 # itself names; what those pull in is their packages' business.
 #
-#   check-libraries.sh bin/swara
+#   check-libraries.sh bin/flow
 set -eu
 
 binary=${1:?usage: check-libraries.sh <program>}

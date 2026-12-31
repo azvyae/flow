@@ -7,7 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // AppService is what the interface asks of the shell itself: what is running,
@@ -49,7 +49,7 @@ func (s *AppService) WindowToggleMaximise() {
 	s.window.ToggleMaximise()
 }
 
-// WindowClose closes the main window, which ends Swara.
+// WindowClose closes the main window, which ends Flow.
 func (s *AppService) WindowClose() {
 	s.window.Close()
 }

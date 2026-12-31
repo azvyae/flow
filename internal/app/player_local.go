@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // RestoreLocal restores a local play order and loads its selected track paused.

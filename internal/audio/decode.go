@@ -7,13 +7,13 @@ import (
 	"os"
 	"time"
 
-	"github.com/azvyae/swara/internal/audio/codec"
-	"github.com/azvyae/swara/internal/audio/codec/alac"
-	"github.com/azvyae/swara/internal/audio/codec/flac"
-	"github.com/azvyae/swara/internal/audio/codec/mp3"
-	"github.com/azvyae/swara/internal/audio/codec/vorbis"
-	"github.com/azvyae/swara/internal/audio/codec/wave"
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/audio/codec"
+	"github.com/azvyae/flow/internal/audio/codec/alac"
+	"github.com/azvyae/flow/internal/audio/codec/flac"
+	"github.com/azvyae/flow/internal/audio/codec/mp3"
+	"github.com/azvyae/flow/internal/audio/codec/vorbis"
+	"github.com/azvyae/flow/internal/audio/codec/wave"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Decoder turns one audio file into interleaved PCM. See codec.Decoder for
@@ -23,7 +23,7 @@ type Decoder interface {
 	io.Closer
 }
 
-// ErrUnsupported is returned for a codec Swara cannot decode (Opus, AAC,
+// ErrUnsupported is returned for a codec Flow cannot decode (Opus, AAC,
 // and unusual variants of the supported ones). Test with errors.Is.
 var ErrUnsupported = codec.ErrUnsupported
 
@@ -127,7 +127,7 @@ func OpenDecoder(path string) (Decoder, error) {
 		case adtsFile:
 			err = codec.Unsupported("aac audio")
 		default:
-			err = codec.Corrupt("not an audio file Swara knows")
+			err = codec.Corrupt("not an audio file Flow knows")
 		}
 	}()
 	if err != nil {
@@ -167,7 +167,7 @@ func guard(err *error) {
 // a Xing or VBRI header the length is an estimate from the file size), so it
 // is cheap enough to run over a whole library.
 //
-// For a file in a codec Swara cannot play, Probe still fills in what the
+// For a file in a codec Flow cannot play, Probe still fills in what the
 // headers say and returns an error that wraps ErrUnsupported.
 func Probe(path string) (core.AudioFormat, time.Duration, error) {
 	f, err := os.Open(path)
@@ -202,7 +202,7 @@ func Probe(path string) (core.AudioFormat, time.Duration, error) {
 		case adtsFile:
 			af, err = probeADTS(f)
 		default:
-			err = codec.Corrupt("not an audio file Swara knows")
+			err = codec.Corrupt("not an audio file Flow knows")
 		}
 	}()
 	if err != nil {

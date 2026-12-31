@@ -73,7 +73,7 @@ func windowOptions(state *windowState) application.WebviewWindowOptions {
 
 		Windows: application.WindowsWindow{
 			BackdropType: application.Mica,
-			// Follows the system, including while Swara runs.
+			// Follows the system, including while Flow runs.
 			Theme: application.SystemDefault,
 		},
 	}

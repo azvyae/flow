@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Manager reads and changes the Bluetooth codec state through PipeWire.
@@ -83,7 +83,7 @@ func toolMissing(name string) error {
 }
 
 // defaultRestartDelay waits 0.5, 1, 2, 4, 8, 16 s: long enough for PipeWire to
-// be restarted, short enough that Swara does not keep a timer alive forever
+// be restarted, short enough that Flow does not keep a timer alive forever
 // on a system where PipeWire is gone.
 func defaultRestartDelay(attempt int) time.Duration {
 	return 500 * time.Millisecond << min(attempt-1, 5)

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/azvyae/swara/internal/library/tags"
-	"github.com/azvyae/swara/internal/library/tags/tagtest"
+	"github.com/azvyae/flow/internal/library/tags"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
 )
 
 // The fixtures were written by ffmpeg and rewritten by Mutagen (see

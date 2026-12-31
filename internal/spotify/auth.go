@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Endpoints are the Spotify addresses Swara talks to. The zero value means
+// Endpoints are the Spotify addresses Flow talks to. The zero value means
 // Spotify's real ones; tests point them at local fake servers.
 type Endpoints struct {
 	AuthorizeURL string // default https://accounts.spotify.com/authorize
@@ -51,7 +51,7 @@ const (
 	RedirectURI = "http://127.0.0.1:19836/callback"
 )
 
-// Scopes are the permissions Swara asks for, and nothing more:
+// Scopes are the permissions Flow asks for, and nothing more:
 //
 //   - user-library-read: saved albums and Liked Songs
 //   - playlist-read-private: the user's playlists and their items
@@ -707,7 +707,7 @@ func sanitizeOAuthError(s string) string {
 }
 
 // writeLoginPage answers the browser with a small page that loads nothing
-// from anywhere and says only whether to go back to Swara.
+// from anywhere and says only whether to go back to Flow.
 func writeLoginPage(w http.ResponseWriter, status int, ok bool) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -716,11 +716,11 @@ func writeLoginPage(w http.ResponseWriter, status int, ok bool) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.WriteHeader(status)
-	msg := "Sign-in did not finish. Close this tab and try again from Swara."
+	msg := "Sign-in did not finish. Close this tab and try again from Flow."
 	if ok {
-		msg = "You are signed in. Close this tab and go back to Swara."
+		msg = "You are signed in. Close this tab and go back to Flow."
 	}
-	_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Swara</title>`+
+	_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Flow</title>`+
 		`<meta name="viewport" content="width=device-width,initial-scale=1">`+
 		`<style>body{font:16px system-ui,sans-serif;margin:20vh auto;max-width:28rem;padding:0 1rem;text-align:center}`+
 		`@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}</style></head>`+

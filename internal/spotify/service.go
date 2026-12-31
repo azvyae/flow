@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
+	"github.com/azvyae/flow/internal/core"
 )
 
 // Config is what the application gives the Spotify service. The zero value
@@ -24,13 +24,13 @@ type Config struct {
 	// to a 0600 file in ConfigDir when the system has no keychain.
 	Store TokenStore
 	// ConfigDir is where that fallback file may be written. "" means the
-	// user's configuration folder plus "swara".
+	// user's configuration folder plus "flow".
 	ConfigDir string
 	Logger    *slog.Logger
 	// HTTPClient is used for the Web API and the token endpoint.
 	HTTPClient *http.Client
 	Endpoints  Endpoints
-	// UserAgent identifies Swara to the Web API. Default "Swara".
+	// UserAgent identifies Flow to the Web API. Default "Flow".
 	UserAgent string
 	// Manager tunes the Soloist supervisor.
 	Manager ManagerConfig
@@ -43,9 +43,9 @@ type Config struct {
 	redirectPort int
 }
 
-// Service is the whole Spotify side of Swara: the Web API client, the
+// Service is the whole Spotify side of Flow: the Web API client, the
 // sign-in, the Soloist supervisor and the player, behind one status.
-// It is safe for concurrent use. Close must be called before Swara exits,
+// It is safe for concurrent use. Close must be called before Flow exits,
 // so that Soloist does not outlive it.
 type Service struct {
 	log     *slog.Logger
@@ -90,7 +90,7 @@ func New(cfg Config) (*Service, error) {
 		cfg.LoginTimeout = 5 * time.Minute
 	}
 	if cfg.UserAgent == "" {
-		cfg.UserAgent = "Swara"
+		cfg.UserAgent = "Flow"
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Second}
@@ -102,7 +102,7 @@ func New(cfg Config) (*Service, error) {
 			if err != nil {
 				return nil, fmt.Errorf("spotify: no configuration folder: %w", err)
 			}
-			dir = filepath.Join(base, "swara")
+			dir = filepath.Join(base, "flow")
 		}
 		cfg.Store = NewDefaultTokenStore(dir)
 	}
@@ -306,12 +306,12 @@ func (s *Service) Login(ctx context.Context, open func(url string) error) error 
 	return l.Wait(ctx)
 }
 
-// Logout disconnects Swara from the user's Spotify account: the token is
+// Logout disconnects Flow from the user's Spotify account: the token is
 // deleted from the keychain, everything remembered from Spotify is dropped,
 // and Soloist is stopped. This is the "disconnect" the Developer Terms
 // require to be one step away.
 //
-// Two things stay outside Swara's reach and the interface should say so:
+// Two things stay outside Flow's reach and the interface should say so:
 // the approval itself is removed at https://www.spotify.com/account/apps/ ,
 // and the Soloist device keeps its own Spotify Connect session in Soloist's
 // data directory until it is paired again or that directory is deleted.
@@ -381,7 +381,7 @@ type StatusDetail struct {
 	Premium PremiumState
 	// RedirectURI is the address the user must register for their client ID.
 	RedirectURI string
-	// Scopes are the permissions Swara asks for.
+	// Scopes are the permissions Flow asks for.
 	Scopes []string
 }
 
@@ -484,9 +484,9 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 	case errors.Is(so.InspectErr, ErrSoloistInvalid):
 		code, st.Error = "soloist_failed", soloistFailure(so.InspectErr)
 	case a.storeErr != nil && a.hasToken:
-		code, st.Error = "keychain", "Swara could not save your Spotify sign-in in the system keychain, so you will have to sign in again next time."
+		code, st.Error = "keychain", "Flow could not save your Spotify sign-in in the system keychain, so you will have to sign in again next time."
 	case a.storeErr != nil:
-		code, st.Error = "keychain", "Swara could not read your Spotify sign-in from the system keychain. Unlock the keychain and restart Swara, or sign in again."
+		code, st.Error = "keychain", "Flow could not read your Spotify sign-in from the system keychain. Unlock the keychain and restart Flow, or sign in again."
 	}
 	return st, code
 }

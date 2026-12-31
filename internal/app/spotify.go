@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/spotify"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/spotify"
 )
 
 // SpotifyService exposes Spotify settings, sign-in, and browsing to Wails.

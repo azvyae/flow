@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/azvyae/swara/internal/core"
-	"github.com/azvyae/swara/internal/library/tags/tagtest"
+	"github.com/azvyae/flow/internal/core"
+	"github.com/azvyae/flow/internal/library/tags/tagtest"
 )
 
 // fakeProber stands in for the audio engine: it answers from the file

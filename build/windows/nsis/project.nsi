@@ -19,9 +19,9 @@ Unicode true
 ####
 ## The following information is taken from the wails_tools.nsh file, but they can be overwritten here.
 ####
-## !define INFO_PROJECTNAME    "my-project" # Default "swara"
+## !define INFO_PROJECTNAME    "my-project" # Default "flow"
 ## !define INFO_COMPANYNAME    "My Company" # Default "Azvya"
-## !define INFO_PRODUCTNAME    "My Product Name" # Default "Swara"
+## !define INFO_PRODUCTNAME    "My Product Name" # Default "Flow"
 ## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.1.0"
 ## !define INFO_COPYRIGHT      "(c) Now, My Company" # Default "© 2026 Azvya Erstevan"
 ###
@@ -73,7 +73,7 @@ ManifestDPIAware true
 
 Name "${INFO_PRODUCTNAME}"
 # One fixed name: the release publishes exactly this file.
-OutFile "..\..\..\bin\Swara-windows-setup.exe"
+OutFile "..\..\..\bin\Flow-windows-setup.exe"
 !if "${WAILS_INSTALL_SCOPE}" == "user"
     InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
 !else
