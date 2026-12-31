@@ -65,11 +65,9 @@ func (u *UI) settingsSound(gtx C) {
 	w := gtx.Constraints.Max.X
 	e, crossfade := u.soundNow()
 
-	help := "For local music, and for Spotify too."
+	help := "Shapes local music and Spotify."
 	if u.b.Info.OS != "linux" {
-		help = "For local music. On this system, Spotify’s player cannot be changed."
-	} else if u.settings.Exclusive {
-		help = "For local music. In Exclusive Mode, Spotify plays unchanged."
+		help = "Shapes local music."
 	}
 	if on, changed := u.toggle(gtx, "sound/eq", image.Pt(w-gtx.Dp(36), gtx.Dp(9)), "Equalizer", e.On, true); changed {
 		e.On = on
@@ -111,7 +109,7 @@ func (u *UI) settingsSound(gtx C) {
 	u.labelAligned(gtx, rect(w-vw, y+gtx.Dp(7), vw, gtx.Dp(24)), body, u.th.text2, value, text.End)
 	u.label(gtx, rect(0, y+gtx.Dp(7), w-vw-sw-gtx.Dp(16), gtx.Dp(23)), headline, u.th.text, "Crossfade")
 	u.paragraph(gtx, rect(0, y+gtx.Dp(31), w-vw-sw-gtx.Dp(16), 0), callout, u.th.text2,
-		"Blends local songs into each other. Spotify does not let other apps mix its songs.", text.Start)
+		"Blends local songs into each other.", text.Start)
 }
 
 func bandName(hz float64) string {

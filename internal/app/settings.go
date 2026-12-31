@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -138,7 +139,7 @@ func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	if err := writeSettingsFile(s.path, file); err != nil {
 		return before, errors.Join(err, s.restoreLocal(before, next))
 	}
-	if before.OutputDeviceID != next.OutputDeviceID || before.Exclusive != next.Exclusive || before.Normalization != next.Normalization {
+	if before.OutputDeviceID != next.OutputDeviceID || spotifyExclusive(before) != spotifyExclusive(next) || before.Normalization != next.Normalization {
 		s.applySpotifyOptions(next)
 	}
 	s.mu.Lock()
@@ -208,6 +209,13 @@ func (s *SettingsService) restoreLocal(before, next core.Settings) error {
 	return err
 }
 
+// spotifyExclusive reports whether Soloist gets the device for itself. With the
+// equalizer on it plays through Flow's filter instead, which nothing can do
+// that has the device to itself.
+func spotifyExclusive(s core.Settings) bool {
+	return s.Exclusive && !(runtime.GOOS == "linux" && s.Equalizer.On)
+}
+
 func (s *SettingsService) applySpotifyOptions(next core.Settings) {
 	if s.remote != nil {
 		// Like local music, Spotify starts at full volume. Soloist's own
@@ -216,7 +224,7 @@ func (s *SettingsService) applySpotifyOptions(next core.Settings) {
 		s.remote.SetOptions(spotify.Options{
 			InitialVolume: &full,
 			AudioDevice:   next.OutputDeviceID,
-			Exclusive:     next.Exclusive,
+			Exclusive:     spotifyExclusive(next),
 			Normalization: spotify.NormalizationFor(next.Normalization),
 		})
 	}
