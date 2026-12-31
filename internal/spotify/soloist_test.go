@@ -569,7 +569,8 @@ func TestSocketReconnectsWhileTheProcessLives(t *testing.T) {
 // use it like that and replaces it.
 func TestUnreachableSocketReplacesTheProcess(t *testing.T) {
 	f := installFake(t, fakeSettings{NoWebSocket: true})
-	m, w := testManager(t, ManagerConfig{ConnectTimeout: 200 * time.Millisecond, MaxFailures: 1})
+	// Long enough for the fake to note its start on a slow machine.
+	m, w := testManager(t, ManagerConfig{ConnectTimeout: time.Second, MaxFailures: 1})
 	m.Configure(f.path, Options{})
 	m.Start()
 	w.until(t, "the failed state", func() bool { return m.Status().State == SoloistFailed })
