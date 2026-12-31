@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=swara
+Exec=swara
+Icon=swara
+Categories=Development;
+Terminal=false
+Keywords=wails
+Version=1.0
+StartupNotify=false
