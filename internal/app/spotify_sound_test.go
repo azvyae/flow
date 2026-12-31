@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -86,9 +87,9 @@ func TestSpotifySoundFollowsSoloistAndSettings(t *testing.T) {
 		t.Error("the signal path was not told")
 	}
 	mu.Unlock()
-	edit(func() { set.Exclusive = true })
+	edit(func() { set.Equalizer.On = false })
 	log.expect(t, "detach")
-	edit(func() { set.Exclusive = false })
+	edit(func() { set.Equalizer.On, set.Exclusive = true, true }) // Soloist gives up the device then
 	log.expect(t, "attach 8")
 	cancel()
 	_ = s.Wait()
@@ -111,5 +112,16 @@ func TestSettingsKeepSoundInRange(t *testing.T) {
 	got, err := s.Update(core.Settings{Appearance: "auto", CrossfadeSeconds: 99, Equalizer: core.Equalizer{On: true, Gains: [6]float64{40, -40}}})
 	if err != nil || got.CrossfadeSeconds != core.MaxCrossfade || got.Equalizer.Gains != [6]float64{12, -12} {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestSoloistSharesTheDeviceForTheEqualizer(t *testing.T) {
+	for _, exclusive := range []bool{false, true} {
+		for _, on := range []bool{false, true} {
+			got := spotifyExclusive(core.Settings{Exclusive: exclusive, Equalizer: core.Equalizer{On: on}})
+			if want := exclusive && !(on && runtime.GOOS == "linux"); got != want {
+				t.Errorf("exclusive %v, equalizer %v: Soloist exclusive %v", exclusive, on, got)
+			}
+		}
 	}
 }

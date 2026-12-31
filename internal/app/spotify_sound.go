@@ -93,7 +93,7 @@ func (s *SpotifySound) run(ctx context.Context, changes <-chan core.SpotifyStatu
 	var retry <-chan time.Time
 	apply := func() error {
 		set, pid := s.settings(), s.pid()
-		if !set.Equalizer.On || set.Exclusive || pid == 0 {
+		if !set.Equalizer.On || pid == 0 {
 			if attached == 0 {
 				return nil
 			}
