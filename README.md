@@ -2,6 +2,8 @@
 
 Flow is a desktop music player for local files and Spotify. It tries to pass audio from the source to the output device unchanged, and it shows what happens to the audio on the way. It runs on Linux, macOS and Windows and is open source (MIT).
 
+Website, downloads and a Spotify setup guide: <https://flow.azvya.dev>
+
 ## What it plays
 
 - **Local files:** FLAC, ALAC, WAV and AIFF (lossless), MP3 and Ogg Vorbis (lossy), with gapless playback, a library of albums, artists and songs, and local playlists.
