@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"runtime"
 	"runtime/debug"
@@ -124,9 +125,11 @@ func (sh *shell) action(name string) {
 		sh.show()
 	default:
 		if strings.HasPrefix(name, "https://") {
-			if err := openURL(name); err != nil {
-				sh.logger.Warn("open help page", "error", err)
-			}
+			go func() {
+				if err := sh.openURL(context.Background(), name); err != nil {
+					sh.logger.Warn("open help page", "error", err)
+				}
+			}()
 			return
 		}
 		sh.mu.Lock()
@@ -247,6 +250,7 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 	sh.ui.Attach(w)
 
 	var (
+		native                                        desktop.Parent
 		ops                                           op.Ops
 		mode                                          gio.WindowMode
 		metric                                        unit.Metric
@@ -266,6 +270,8 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			old := sh.parent
 			sh.parent = parent
 			sh.mu.Unlock()
+			native.CloseActivation(!e.Valid())
+			native = parent
 			if runtime.GOOS == "windows" && old.Handle != parent.Handle {
 				sh.stopMediaKeys()
 				if parent.Handle != 0 {
@@ -299,6 +305,7 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 				sh.refreshNativeWindow(w)
 			}
 		case *gio.ClosingEvent:
+			native.CloseActivation(false)
 			if !closing {
 				toTray = sh.settings.Get().CloseToTray && sh.tray.Available()
 				closing = true
@@ -307,6 +314,7 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			sh.mu.Lock()
 			sh.window, sh.parent = nil, desktop.Parent{}
 			sh.mu.Unlock()
+			native.CloseActivation(true)
 			sh.ui.Attach(nil)
 			sh.geometry.save()
 			if runtime.GOOS == "windows" {
@@ -325,6 +333,7 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			return waitInTray, nil
 		}
 
+		native.DispatchActivation()
 		want := sh.takeRequests()
 		quitting = quitting || want.quit
 		reopening = reopening || (closing && want.show)

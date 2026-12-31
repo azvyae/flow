@@ -4,8 +4,6 @@ package desktop
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os/exec"
 )
 
 // ErrUnsupported indicates that the current platform provides no implementation.
@@ -15,15 +13,28 @@ var ErrUnsupported = errors.New("operation is not supported on this system")
 type Parent struct {
 	Handle uintptr
 	Portal string
+
+	activation windowActivation
 }
 
-func openWith(ctx context.Context, command, address string) error {
-	cmd := exec.CommandContext(ctx, command, address)
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start %s: %w", command, err)
+type windowActivation interface {
+	token(context.Context) string
+	dispatch()
+	close(disconnected bool)
+}
+
+// DispatchActivation processes pending activation messages on the native window loop.
+func (p Parent) DispatchActivation() {
+	if p.activation != nil {
+		p.activation.dispatch()
 	}
-	go cmd.Wait()
-	return nil
+}
+
+// CloseActivation releases native state before closing or after a disconnect.
+func (p Parent) CloseActivation(disconnected bool) {
+	if p.activation != nil {
+		p.activation.close(disconnected)
+	}
 }
 
 func pickerTitle(folder bool) string {

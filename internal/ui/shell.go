@@ -71,10 +71,7 @@ func (u *UI) shell(gtx C) {
 		y += u.drawNotice(gtx, rect(side, top, w-side-q, 0))
 	}
 	u.clipped(gtx, rect(side, y, w-side-q, h-y), func(gtx C) {
-		r := u.here()
-		if draw := views[r.view]; draw != nil {
-			draw(u, gtx, r.id)
-		}
+		u.drawPages(gtx)
 	})
 	if q > 0 {
 		full := gtx.Dp(queueWidth)

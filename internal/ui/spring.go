@@ -22,6 +22,26 @@ func newSpring(response, damping float64) spring { return spring{response: respo
 // Springs measured on iOS (the smooth-animation skill).
 func sheetSpring() spring   { return newSpring(0.344, 1) }
 func popoverSpring() spring { return newSpring(0.345, 0.8) }
+func menuSpring() spring    { return newSpring(0.32, 0.8) }
+func alertSpring() spring   { return newSpring(0.275, 1) }
+func pushSpring() spring    { return newSpring(0.3, 1) }
+
+// pushImpulse is the speed, in page widths per second, at which iOS starts a
+// page: from rest the same spring feels sluggish.
+const pushImpulse = 8.773
+
+// from puts the spring at x, moving at v, so that the next to animates.
+func (s *spring) from(x, v float64) {
+	s.set, s.x, s.v, s.target, s.moving = true, x, v, x, false
+}
+
+// tune changes the spring's character and keeps its place and speed.
+func (s *spring) tune(response, damping float64) { s.response, s.damping = response, damping }
+
+// maxStep keeps a slow frame, such as the first one of a new panel, from
+// swallowing the start of its motion.
+const maxStep = 1.0 / 30
+
 func switchSpring() spring  { return newSpring(0.3, 1) }
 func segmentSpring() spring { return newSpring(0.4, 0.85) }
 
@@ -41,7 +61,7 @@ func (s *spring) to(gtx layout.Context, target float64, reduced bool) float64 {
 	if !s.moving {
 		return s.x
 	}
-	s.advance(gtx.Now.Sub(s.last).Seconds())
+	s.advance(min(maxStep, gtx.Now.Sub(s.last).Seconds()))
 	s.last = gtx.Now
 	if math.Abs(s.x-target) < 0.0008 && math.Abs(s.v) < 0.01 {
 		s.x, s.v, s.moving = target, 0, false

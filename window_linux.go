@@ -8,15 +8,16 @@ import (
 	"github.com/azvyae/flow/internal/desktop"
 )
 
-func nativeParent(_ *gio.Window, event gio.ViewEvent) (desktop.Parent, bool) {
+func nativeParent(w *gio.Window, event gio.ViewEvent) (desktop.Parent, bool) {
 	switch e := event.(type) {
 	case gio.X11ViewEvent:
 		if e.Valid() {
 			return desktop.Parent{Portal: fmt.Sprintf("x11:%x", e.Window)}, false
 		}
 	case gio.WaylandViewEvent:
-		// A raw wl_surface is not an exported xdg-foreign handle.
-		return desktop.Parent{}, true
+		if e.Valid() {
+			return desktop.WaylandParent(e.Display, e.Surface, w.Invalidate), true
+		}
 	}
 	return desktop.Parent{}, false
 }

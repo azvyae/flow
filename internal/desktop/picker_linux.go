@@ -93,8 +93,3 @@ func portalSelection(body []any) (string, error) {
 		return "", fmt.Errorf("the file chooser failed with response %d", code)
 	}
 }
-
-// OpenURL opens a validated web link with the desktop's default browser.
-func OpenURL(address string) error {
-	return openWith(context.Background(), "xdg-open", address)
-}

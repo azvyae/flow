@@ -403,7 +403,7 @@ Section numbers are those of the documents read on 31 December 2026. "UI" marks 
 |---|---|---|
 | III.1.1 | Licence: "for private personal use by you or your end users", on Approved Devices (computers, phones and similar) | Desktop only, personal use. |
 | IV.2.1.2 | Do not modify, reverse-engineer or decompile the Spotify Platform. "You may adjust the size of metadata or cover art as necessary" | Soloist is run as Spotify ships it and spoken to only through its documented interface. Artwork may be scaled, nothing else. |
-| IV.2.1.3 | Do not distribute the Spotify Platform | Flow neither bundles nor downloads Soloist ("Do not redistribute Spotify Soloist archives or binaries directly. Link users to the official Downloads and updates page instead."). It links to that page. |
+| IV.2.1.3 | Do not distribute the Spotify Platform | Flow neither bundles nor downloads Soloist ("Do not redistribute Spotify Soloist archives or binaries directly. Link users to the official Downloads and updates page instead."). It links to that page, and unpacks the archive the user downloaded there. |
 | IV.2.2.3 | No stream ripping, no permanent copies | Flow has no access to audio. |
 | IV.2.4.2 | No "excessive service calls" | Requests only on user actions, session cache, conditional requests, no polling, no pre-loading. |
 | IV.2.4.3 | Credentials only through Spotify's own means | Sign-in happens on Spotify's page in the system browser; Flow never sees a password. The device session is made by the Spotify app. |

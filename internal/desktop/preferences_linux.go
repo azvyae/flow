@@ -2,6 +2,8 @@ package desktop
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -10,7 +12,7 @@ import (
 const (
 	settingsInterface = "org.freedesktop.portal.Settings"
 	appearanceGroup   = "org.freedesktop.appearance"
-	motionGroup       = "org.gnome.desktop.interface"
+	gnomeGroup        = "org.gnome.desktop.interface"
 )
 
 // WatchPreferences reads the portal preferences before the first frame and
@@ -18,6 +20,7 @@ const (
 func WatchPreferences(ctx context.Context, update func(dark, reducedMotion bool)) func() {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
+		setCursorEnvironment(nil)
 		update(false, false)
 		return func() {}
 	}
@@ -34,8 +37,9 @@ func WatchPreferences(ctx context.Context, update func(dark, reducedMotion bool)
 	)
 	var values map[string]map[string]dbus.Variant
 	_ = conn.Object(portalName, portalPath).CallWithContext(initial, settingsInterface+".ReadAll", 0,
-		[]string{appearanceGroup, motionGroup}).Store(&values)
-	dark, reduced := portalDark(values[appearanceGroup]["color-scheme"]), portalReducedMotion(values[motionGroup]["enable-animations"])
+		[]string{appearanceGroup, gnomeGroup}).Store(&values)
+	setCursorEnvironment(values[gnomeGroup])
+	dark, reduced := portalDark(values[appearanceGroup]["color-scheme"]), portalReducedMotion(values[gnomeGroup]["enable-animations"])
 	update(dark, reduced)
 	if matchErr != nil {
 		cancel()
@@ -63,7 +67,7 @@ func WatchPreferences(ctx context.Context, update func(dark, reducedMotion bool)
 				switch {
 				case group == appearanceGroup && setting == "color-scheme":
 					nextDark = portalDark(value)
-				case group == motionGroup && setting == "enable-animations":
+				case group == gnomeGroup && setting == "enable-animations":
 					nextReduced = portalReducedMotion(value)
 				}
 				if nextDark != dark || nextReduced != reduced {
@@ -87,4 +91,20 @@ func portalDark(value dbus.Variant) bool {
 func portalReducedMotion(value dbus.Variant) bool {
 	enabled, ok := value.Value().(bool)
 	return ok && !enabled
+}
+
+// Gio reads the Xcursor environment when it creates its first Wayland window.
+func setCursorEnvironment(values map[string]dbus.Variant) {
+	if _, exists := os.LookupEnv("XCURSOR_SIZE"); !exists {
+		size, _ := values["cursor-size"].Value().(int32)
+		if size <= 0 {
+			size = 24
+		}
+		_ = os.Setenv("XCURSOR_SIZE", strconv.FormatInt(int64(size), 10))
+	}
+	if _, exists := os.LookupEnv("XCURSOR_THEME"); !exists {
+		if theme, _ := values["cursor-theme"].Value().(string); theme != "" {
+			_ = os.Setenv("XCURSOR_THEME", theme)
+		}
+	}
 }

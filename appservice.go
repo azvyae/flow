@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -8,8 +9,13 @@ import (
 	"github.com/azvyae/flow/internal/desktop"
 )
 
-func openURL(rawURL string) error {
-	return openWebLink(rawURL, desktop.OpenURL)
+func (sh *shell) openURL(ctx context.Context, rawURL string) error {
+	sh.mu.Lock()
+	parent := sh.parent
+	sh.mu.Unlock()
+	return openWebLink(rawURL, func(address string) error {
+		return desktop.OpenURL(ctx, parent, address)
+	})
 }
 
 func openWebLink(rawURL string, open func(string) error) error {

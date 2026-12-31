@@ -103,12 +103,3 @@ func pickerHRESULT(operation string, hr uintptr) error {
 	}
 	return nil
 }
-
-// OpenURL opens a validated web link with the default Windows browser.
-func OpenURL(address string) error {
-	link, err := windows.UTF16PtrFromString(address)
-	if err != nil {
-		return err
-	}
-	return windows.ShellExecute(0, nil, link, nil, nil, windows.SW_SHOWNORMAL)
-}

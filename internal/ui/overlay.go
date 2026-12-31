@@ -22,9 +22,11 @@ type popover struct {
 	// and returns its height in pixels.
 	draw func(gtx C, w int) int
 
-	height int
-	in     spring
-	born   int
+	height  int
+	in      spring
+	born    int
+	menu    bool
+	closing bool // shrinking back into its control; draws, but takes no input
 }
 
 // openPopover shows a panel below the control at r of the current box, or
@@ -35,16 +37,13 @@ func (u *UI) openPopover(id string, r image.Rectangle, width unit.Dp, draw func(
 		return
 	}
 	u.pop = &popover{id: id, anchor: r.Add(u.org), width: width, draw: draw, in: popoverSpring(), born: u.frame}
+	u.pop.in.from(0, 0)
 }
 
 func (u *UI) popped(id string) bool { return u.pop != nil && u.pop.id == id }
 
-func (u *UI) drawPopover(gtx C) {
-	p := u.pop
-	if p == nil {
-		return
-	}
-	// A press anywhere else closes it and does nothing more.
+// catchOutside closes p on a press anywhere else, which does nothing more.
+func (u *UI) catchOutside(gtx C, p *popover) {
 	all := clip.Rect{Max: u.size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, p)
 	for {
@@ -57,6 +56,12 @@ func (u *UI) drawPopover(gtx C) {
 		}
 	}
 	all.Pop()
+}
+
+func (u *UI) drawPopover(gtx C, p *popover) {
+	if !p.closing {
+		u.catchOutside(gtx, p)
+	}
 
 	m := gtx.Dp(8)
 	w := min(gtx.Dp(p.width), u.size.X-2*m)
@@ -87,18 +92,20 @@ func (u *UI) drawPopover(gtx C) {
 	} else if !pointed && y+h > u.size.Y-m {
 		y = max(m, u.size.Y-m-h)
 	}
-	k := 0.0
-	if p.height > 0 {
-		k = p.in.to(gtx, 1, u.reduced)
-	} else {
-		p.in.to(gtx, 0, u.reduced)
+	// Out of the control it belongs to, and back into it.
+	target := 1.0
+	if p.closing {
+		target = 0
+	} else if p.height == 0 { // measured in this frame, shown from the next
+		target = 0
 		gtx.Execute(op.InvalidateCmd{})
 	}
+	k := p.in.to(gtx, target, u.reduced)
 	r := rect(x, y, w, h)
 	origin := image.Pt(p.anchor.Min.X+p.anchor.Dx()/2, p.anchor.Max.Y)
-	defer paint.PushOpacity(gtx.Ops, float32(min(1, max(0, k*1.6)))).Pop()
+	defer paint.PushOpacity(gtx.Ops, float32(min(1, max(0, k*2)))).Pop()
 	if k != 1 {
-		defer scaled(gtx.Ops, origin, float32(0.9+0.1*k)).Pop()
+		defer scaled(gtx.Ops, origin, float32(max(0.01, k))).Pop()
 	}
 	rad := gtx.Dp(radiusL)
 	shadow(gtx, u.th.shadow, r, rad, gtx.Dp(18))
@@ -175,7 +182,15 @@ func (u *UI) openMenu(id string, items []menuItem) {
 
 // menuAt shows a menu under the control at r of the current box.
 func (u *UI) menuAt(id string, r image.Rectangle, items []menuItem) {
-	u.openPopover(id, r, 232, func(gtx C, w int) int {
+	u.openPopover(id, r, 232, u.menuDraw(id, items))
+	if u.pop != nil {
+		u.pop.menu, u.pop.in = true, menuSpring()
+		u.pop.in.from(0, 0)
+	}
+}
+
+func (u *UI) menuDraw(id string, items []menuItem) func(gtx C, w int) int {
+	return func(gtx C, w int) int {
 		pad := gtx.Dp(5)
 		y := pad
 		for i, it := range items {
@@ -218,7 +233,7 @@ func (u *UI) menuAt(id string, r image.Rectangle, items []menuItem) {
 			y += h
 		}
 		return y + pad
-	})
+	}
 }
 
 // ---- dialogs ----
@@ -234,32 +249,31 @@ type dialog struct {
 	measured int
 	in       spring
 	born     int
+	closing  bool
 }
 
 func (u *UI) openDialog(d *dialog) {
-	d.in = newSpring(0.275, 1)
+	d.in = alertSpring()
+	d.in.from(0, 0)
 	d.born = u.frame
 	u.pop, u.dialog = nil, d
 }
 
-func (u *UI) drawDialog(gtx C) {
-	d := u.dialog
-	if d == nil {
-		return
-	}
+func (u *UI) drawDialog(gtx C, d *dialog) {
 	target := 0.0
-	if d.measured > 0 || d.height > 0 {
-		target = 1
-	} else {
-		gtx.Execute(op.InvalidateCmd{})
+	if !d.closing {
+		if d.measured > 0 || d.height > 0 {
+			target = 1
+		} else {
+			gtx.Execute(op.InvalidateCmd{})
+		}
 	}
 	k := d.in.to(gtx, target, u.reduced)
-	if target == 1 && !d.in.moving && k == 0 {
-		k = d.in.to(gtx, 1, u.reduced)
-	}
 	all := clip.Rect{Max: u.size}.Push(gtx.Ops)
-	event.Op(gtx.Ops, d)
-	u.swallow(gtx, d)
+	if !d.closing {
+		event.Op(gtx.Ops, d)
+		u.swallow(gtx, d)
+	}
 	paint.Fill(gtx.Ops, fade(u.th.scrim, k))
 	all.Pop()
 
@@ -271,8 +285,8 @@ func (u *UI) drawDialog(gtx C) {
 	h = min(max(h, 1), u.size.Y-gtx.Dp(32))
 	r := rect((u.size.X-w)/2, (u.size.Y-h)/2, w, h)
 	defer paint.PushOpacity(gtx.Ops, float32(min(1, max(0, k)))).Pop()
-	if k != 1 {
-		defer scaled(gtx.Ops, r.Min.Add(r.Max).Div(2), float32(1.06-0.06*k)).Pop()
+	if k != 1 && !d.closing { // lands from the viewer's side, leaves by fading only
+		defer scaled(gtx.Ops, r.Min.Add(r.Max).Div(2), float32(1.2-0.2*k)).Pop()
 	}
 	rad := gtx.Dp(radiusL)
 	shadow(gtx, u.th.shadow, r, rad, gtx.Dp(36))
@@ -286,10 +300,56 @@ func (u *UI) drawDialog(gtx C) {
 }
 
 // overlays draws what floats above the shell. A popover opened from a dialog
-// is drawn over it.
+// is drawn over it. Whoever closes a panel only clears u.pop or u.dialog: the
+// panel that was on screen is kept here until it has left.
 func (u *UI) overlays(gtx C) {
-	if u.dialog != nil {
-		u.drawDialog(gtx)
+	if d := u.lastDialog; d != nil && d != u.dialog {
+		d.closing = true
+		u.oldDialog = d
 	}
-	u.drawPopover(gtx)
+	if p := u.lastPop; p != nil && p != u.pop {
+		if u.pop != nil && u.pop.id == p.id { // opened again while leaving
+			u.pop.in, u.pop.height = p.in, p.height
+		} else {
+			p.closing = true
+			if p.menu {
+				p.in.tune(0.35, 0.85)
+			} else {
+				p.in.tune(0.373, 0.85)
+			}
+			u.oldPop = p
+		}
+	}
+	u.lastDialog, u.lastPop = u.dialog, u.pop
+	if u.oldPop != nil && u.pop != nil && u.oldPop.id == u.pop.id {
+		u.pop.in.from(u.oldPop.in.x, u.oldPop.in.v)
+		u.pop.height, u.oldPop = u.oldPop.height, nil
+	}
+
+	// Panels on their way out take no input. A disabled context cannot ask for
+	// frames either, so that is done here.
+	quiet := gtx.Disabled()
+	if u.oldDialog != nil || u.oldPop != nil {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if d := u.oldDialog; d != nil && u.dialog == nil {
+		u.drawDialog(quiet, d)
+		if !d.in.moving {
+			u.oldDialog = nil
+		}
+	} else {
+		u.oldDialog = nil
+	}
+	if u.dialog != nil {
+		u.drawDialog(gtx, u.dialog)
+	}
+	if p := u.oldPop; p != nil {
+		u.drawPopover(quiet, p)
+		if !p.in.moving {
+			u.oldPop = nil
+		}
+	}
+	if u.pop != nil {
+		u.drawPopover(gtx, u.pop)
+	}
 }

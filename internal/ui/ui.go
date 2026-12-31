@@ -57,6 +57,7 @@ type UI struct {
 	mu            sync.Mutex
 	win           *app.Window
 	posted        []func()
+	soloistSeen   string // the downloaded Soloist last tried
 	pendingEvents map[string]*any
 
 	sh         *text.Shaper
@@ -98,14 +99,17 @@ type UI struct {
 	size    image.Point
 	pointer image.Point
 
-	pop        *popover
-	dialog     *dialog
-	art        *artwork
-	tooltip    *tooltip
-	sideHeight int
-	searched   string
-	seeking    int64 // while the pointer drags the scrubber, else -1
-	volume     throttle
+	pop                   *popover
+	lastPop, oldPop       *popover // drawn last, and on its way out
+	lastDialog, oldDialog *dialog
+	page                  pageMotion
+	dialog                *dialog
+	art                   *artwork
+	tooltip               *tooltip
+	sideHeight            int
+	searched              string
+	seeking               int64 // while the pointer drags the scrubber, else -1
+	volume                throttle
 
 	settingsTab    string
 	outputBusy     bool
@@ -197,7 +201,8 @@ func (u *UI) Attach(w *app.Window) {
 			u.art.clear()
 			u.sh = nil
 			u.clearSpotifyKey()
-			u.pop = nil
+			u.pop, u.lastPop, u.oldPop = nil, nil, nil
+			u.lastDialog, u.oldDialog = nil, nil
 			clear(u.clicks)
 			clear(u.springs)
 			clear(u.drags)

@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 extern void flowGoMain(uintptr_t action);
+extern void flowGoOpenURL(uintptr_t request, char *error);
 extern void flowGoPicker(uintptr_t request, char *path);
 extern void flowGoMenuAction(char *value);
 extern void flowGoPreferences(uintptr_t watcher, int dark, int reduced);
@@ -25,6 +26,27 @@ void flowConfigureWindow(uintptr_t view) {
 void flowRestoreWindow(uintptr_t view) {
     NSWindow *window = ((__bridge NSView *)(void *)view).window;
     if (window.miniaturized) [window deminiaturize:nil];
+}
+
+void flowOpenURL(uintptr_t request, const char *address) {
+    NSString *string = [NSString stringWithUTF8String:address];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSURL *url = [NSURL URLWithString:string];
+        if (!url) {
+            flowGoOpenURL(request, "Invalid browser URL");
+            return;
+        }
+        NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+        configuration.activates = YES;
+        configuration.promptsUserIfNeeded = NO;
+        [NSWorkspace.sharedWorkspace openURL:url configuration:configuration
+                         completionHandler:^(NSRunningApplication *app, NSError *error) {
+            NSString *message = error.localizedDescription;
+            if (!app && !message)
+                message = @"The default browser could not be opened";
+            flowGoOpenURL(request, (char *)message.UTF8String);
+        }];
+    });
 }
 
 static NSMutableDictionary<NSNumber *, NSOpenPanel *> *panels;

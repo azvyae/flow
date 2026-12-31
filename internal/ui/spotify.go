@@ -4,12 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"image"
-	"io"
 	"strings"
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/io/clipboard"
 	"gioui.org/op"
 	"gioui.org/text"
 	"gioui.org/widget"
@@ -76,12 +74,13 @@ func (u *UI) spotifyMark(gtx C, id string, r image.Rectangle, url string) {
 }
 
 type spotifySetupState struct {
-	client, path, device, apiKey widget.Editor
-	saved                        core.SpotifyConfig
-	initialized                  bool
-	height                       int
-	busy, feedback, failure      string
-	cancelled                    bool
+	client, apiKey          widget.Editor
+	tried                   string // client ID last handed on
+	height                  int
+	busy, feedback, failure string
+	cancelled               bool
+	another, rekey          bool // the user wants to change the client ID or key
+	looked                  time.Time
 }
 
 func spotifyAccount(s core.SpotifyStatus) string {
@@ -109,13 +108,6 @@ func spotifyStatusMessage(status core.SpotifyStatus) string {
 		return "Flow could not run the selected Soloist file. Choose an executable build for this system."
 	default:
 		return "Soloist could not start. Check the selected build and API key, then retry Soloist."
-	}
-}
-
-func (s *spotifySetupState) config() core.SpotifyConfig {
-	return core.SpotifyConfig{
-		ClientID: strings.TrimSpace(s.client.Text()), SoloistPath: strings.TrimSpace(s.path.Text()),
-		DeviceName: cmp.Or(strings.TrimSpace(s.device.Text()), "Flow"),
 	}
 }
 
@@ -154,186 +146,6 @@ func (u *UI) clearSpotifyKey() {
 	if s.apiKey.Len() > 0 {
 		s.apiKey = widget.Editor{Mask: '•'}
 	}
-}
-
-func (u *UI) spotifySetupView(gtx C, _ string) {
-	s, st := &u.spotifySetup, u.spotify
-	if !s.initialized {
-		s.saved = core.SpotifyConfig{ClientID: st.ClientID, SoloistPath: st.SoloistPath, DeviceName: cmp.Or(st.DeviceName, "Flow")}
-		s.client.SetText(s.saved.ClientID)
-		s.path.SetText(s.saved.SoloistPath)
-		s.device.SetText(s.saved.DeviceName)
-		s.apiKey.Mask = '•'
-		s.initialized = true
-	}
-	size := gtx.Constraints.Max
-	x, top := gtx.Dp(24), gtx.Dp(64)
-	u.label(gtx, rect(x, gtx.Dp(10), size.X-2*x-gtx.Dp(106), gtx.Dp(46)), largeTitle, u.th.text, "Spotify Setup")
-	u.spotifyMark(gtx, "setup/mark", rect(size.X-x-gtx.Dp(102), gtx.Dp(8), gtx.Dp(102), gtx.Dp(48)), spotifyHome)
-	if message := cmp.Or(s.failure, s.busy, s.feedback); message != "" {
-		c := u.th.text2
-		if s.failure != "" {
-			c = u.th.danger
-		}
-		top += u.paragraph(gtx, rect(x, top, size.X-2*x, 0), callout, c, message, text.Start) + gtx.Dp(9)
-	}
-	if message := spotifyStatusMessage(st); message != "" {
-		top += u.paragraph(gtx, rect(x, top, size.X-2*x, 0), callout, u.th.caution, message, text.Start) + gtx.Dp(9)
-	}
-	if s.busy == "Waiting for sign-in in your browser…" && !s.cancelled {
-		u.settingsButton(gtx, x, top, "setup/cancel-login", "Cancel Sign-In", "", true, func() {
-			s.cancelled = true
-			u.run(u.b.Spotify.Logout)
-		})
-		top += gtx.Dp(36)
-	}
-	u.scroll(gtx, "spotify/setup", rect(0, top, size.X, size.Y-top), s.height, func(gtx C, off int) {
-		w := min(gtx.Dp(624), size.X-2*x)
-		u.box(gtx, rect(x, -off, w, max(s.height, size.Y)), func(gtx C) {
-			h := u.drawSpotifySetup(gtx, w)
-			if h != s.height {
-				s.height = h
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		})
-	})
-}
-
-func (u *UI) drawSpotifySetup(gtx C, w int) int {
-	s, st := &u.spotifySetup, u.spotify
-	y := gtx.Dp(4)
-	para := func(str string) {
-		y += u.paragraph(gtx, rect(0, y, w, 0), body, u.th.text2, str, text.Start) + gtx.Dp(9)
-	}
-	section := func(title string) {
-		y += gtx.Dp(10)
-		fillRect(gtx.Ops, u.th.separator, rect(0, y, w, gtx.Dp(1)))
-		y += gtx.Dp(9)
-		u.label(gtx, rect(0, y, w, gtx.Dp(28)), title2, u.th.text, title)
-		y += gtx.Dp(33)
-	}
-	field := func(label, hint string, e *widget.Editor, width int) {
-		u.label(gtx, rect(0, y, w, gtx.Dp(21)), headline, u.th.text, label)
-		y += gtx.Dp(23)
-		u.field(gtx, rect(0, y, width, gtx.Dp(30)), e, cmp.Or(hint, label), "")
-	}
-	link := func(id, label, url string) {
-		u.settingsButton(gtx, 0, y, id, label, "arrow-square-out", true, func() { u.openExternal(url) })
-		y += gtx.Dp(38)
-	}
-	action := func(id, label string, enabled bool, work func()) {
-		u.settingsButton(gtx, 0, y, id, label, "", enabled && s.busy == "", work)
-		y += gtx.Dp(36)
-	}
-
-	para("Spotify playback requires Spotify Premium and your own copy of Spotify Soloist.")
-	section("Configuration")
-	para("Create an app in the Spotify Developer Dashboard and register this redirect URI.")
-	copyWidth := u.buttonWidth(gtx, "Copy", "")
-	u.label(gtx, rect(0, y, w-copyWidth-gtx.Dp(8), gtx.Dp(28)), bodyMedium, u.th.text, spotifyRedirect)
-	if u.button(gtx, "setup/copy", rect(w-copyWidth, y, copyWidth, gtx.Dp(28)), "Copy", "", buttonNormal, true) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(spotifyRedirect))})
-		s.feedback = "Redirect URI copied."
-	}
-	y += gtx.Dp(35)
-	link("setup/dashboard", "Open Developer Dashboard", spotifyDashboard)
-	field("Client ID", "", &s.client, w)
-	y += gtx.Dp(38)
-	pickWidth := u.buttonWidth(gtx, "Choose…", "")
-	field("Soloist executable", "Search PATH automatically", &s.path, w-pickWidth-gtx.Dp(8))
-	if u.button(gtx, "setup/pick", rect(w-pickWidth, y, pickWidth, gtx.Dp(30)), "Choose…", "", buttonNormal, s.busy == "") {
-		var path string
-		u.spotifyWork("Choosing Soloist…", "", "", func() error {
-			var err error
-			path, err = u.b.Spotify.PickSoloist()
-			return err
-		}, func() {
-			if path != "" {
-				s.path.SetText(path)
-			}
-		})
-	}
-	y += gtx.Dp(38)
-	para("Download and extract Soloist for your system. Builds expire 90 days after they are built.")
-	link("setup/download", "Soloist Downloads", spotifyDownloads)
-	field("Spotify Connect device name", "Flow", &s.device, w)
-	y += gtx.Dp(38)
-	cfg := s.config()
-	dirty := cfg != s.saved
-	action("setup/save", "Save Settings", dirty, func() {
-		u.spotifyWork("Saving settings…", "Spotify settings saved.", "Flow could not save Spotify settings. Check that its settings folder is writable.", func() error {
-			_, err := u.b.Spotify.Configure(cfg)
-			return err
-		}, func() { s.saved = cfg })
-	})
-
-	section("Soloist API Key")
-	para("Generate a private API key in the Spotify Developer Dashboard. Soloist stores the key in its own data directory.")
-	link("setup/key-dashboard", "Open Soloist API Keys", spotifyDashboard+"/soloist")
-	saveWidth := u.buttonWidth(gtx, "Save API Key", "")
-	field("API key", "", &s.apiKey, w-saveWidth-gtx.Dp(8))
-	if u.button(gtx, "setup/save-key", rect(w-saveWidth, y, saveWidth, gtx.Dp(30)), "Save API Key", "", buttonNormal, s.busy == "" && st.SoloistFound && !dirty && strings.TrimSpace(s.apiKey.Text()) != "") {
-		secret := strings.TrimSpace(s.apiKey.Text())
-		s.apiKey = widget.Editor{Mask: '•'}
-		u.spotifyWork("Saving API key…", "API key saved in Soloist.", "Soloist could not save the API key. Check the selected build and the key, then try again.", func() error {
-			return u.b.Spotify.SetupSoloistAPIKey(secret)
-		}, nil)
-	}
-	y += gtx.Dp(38)
-
-	section("Spotify Account")
-	if st.LoggedIn {
-		para(spotifyAccount(st) + ".")
-		if !u.spotifyCanPlay() {
-			para("Spotify playback requires Spotify Premium.")
-		}
-		action("setup/disconnect", "Disconnect", true, u.spotifyDisconnect)
-		link("setup/access", "Manage Spotify App Access", "https://www.spotify.com/account/apps/")
-		para("Disconnect removes Flow’s sign-in token. Soloist keeps its Spotify Connect session. To revoke access, remove the app from your Spotify account.")
-	} else {
-		para("Sign in to browse Spotify. Spotify may ask you to approve access again after six months.")
-		para("Spotify receives your searches and playback requests. Flow keeps your sign-in token in the system keychain.")
-		link("setup/privacy-spotify", "Spotify Privacy Policy", "https://www.spotify.com/legal/privacy-policy/")
-		link("setup/privacy-flow", "Flow Privacy Policy", flowRepo+"/blob/main/PRIVACY.md")
-		action("setup/sign-in", "Sign In", st.Configured && !dirty, func() {
-			u.spotifyWork("Waiting for sign-in in your browser…", "Signed in to Spotify.", "", u.b.Spotify.Login, nil)
-		})
-	}
-
-	section("Soloist Player")
-	soloist := "Soloist was not found."
-	if st.SoloistRunning {
-		soloist = "Soloist is running."
-	} else if st.SoloistFound {
-		soloist = "Soloist is stopped."
-	}
-	if st.SoloistVersion != "" {
-		soloist += " Version " + st.SoloistVersion + "."
-	}
-	if st.SoloistExpiresAt > 0 {
-		expiry := time.UnixMilli(st.SoloistExpiresAt)
-		when := "expires"
-		if !gtx.Now.Before(expiry) {
-			when = "expired"
-		}
-		soloist += " This build " + when + " on " + expiry.Format("January 2, 2006") + "."
-	}
-	para(soloist)
-	device := "“" + cmp.Or(st.DeviceName, "Flow") + "”"
-	if st.DeviceActive {
-		para(device + " is the active Spotify Connect device.")
-	} else if st.DeviceLoggedIn {
-		para(device + " is paired with Spotify Connect.")
-	} else {
-		para("Once Soloist is running, open Spotify on a device on the same network and select " + device + " in the device picker.")
-	}
-	action("setup/retry", "Retry Soloist", st.LoggedIn && !dirty, func() {
-		u.spotifyWork("Retrying Soloist…", "Requested a Soloist restart.", "", func() error {
-			u.b.Spotify.RetrySoloist()
-			return nil
-		}, nil)
-	})
-	return y + gtx.Dp(8)
 }
 
 type spotifyCollectionState struct {

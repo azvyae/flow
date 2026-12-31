@@ -95,6 +95,7 @@ func wire(lifetime context.Context, sh *shell) error {
 			return desktop.PickPath(ctx, parent, folder)
 		}
 	}
+	openURL := func(address string) error { return sh.openURL(ctx, address) }
 	settings := app.NewSettingsService(path, initial, local, remote, emit)
 	if account.ClientID != "" || account.SoloistPath != "" {
 		// A locked keychain or slow Soloist must not hold up the window.

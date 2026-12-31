@@ -35,7 +35,7 @@ func TestSpotifySetupMarkAndClearKey(t *testing.T) {
 	s.u.b.OpenURL = func(url string) error { links <- url; return nil }
 	s.u.goTo("spotify/setup", "")
 	s.settle()
-	s.click(1100, 105)
+	s.click(232+474, 74+52)
 	select {
 	case url := <-links:
 		if url != spotifyHome {
@@ -45,6 +45,7 @@ func TestSpotifySetupMarkAndClearKey(t *testing.T) {
 		t.Fatal("Spotify mark did not open a link")
 	}
 	editor := &s.u.spotifySetup.apiKey
+	s.frame()
 	if editor.Mask != '•' {
 		t.Fatal("Spotify key editor is unmasked")
 	}
