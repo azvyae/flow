@@ -117,7 +117,35 @@ func (u *UI) settingsGeneral(gtx C) {
 		u.changeSettings(func(s *core.Settings) { s.Appearance = values[i] })
 	}
 	y = u.settingSwitch(gtx, y, w, "settings/tray", "Keep playing in the tray when the window closes", "", u.settings.CloseToTray, func(s *core.Settings, v bool) { s.CloseToTray = v })
-	u.settingSwitch(gtx, y, w, "settings/resume", "Resume on Start", "Restores the last local track and queue, paused where you left them.", u.settings.ResumeOnStart, func(s *core.Settings, v bool) { s.ResumeOnStart = v })
+	y = u.settingSwitch(gtx, y, w, "settings/resume", "Resume on Start", "Restores the last local track and queue, paused where you left them.", u.settings.ResumeOnStart, func(s *core.Settings, v bool) { s.ResumeOnStart = v })
+	if u.b.IsDefault == nil {
+		return
+	}
+	if u.isDefault == 0 {
+		u.isDefault = 1
+		u.run(func() error {
+			on, err := u.b.IsDefault()
+			if err == nil && on {
+				u.post(func() { u.isDefault = 2 })
+			}
+			return nil // asking is optional; the button below still works
+		})
+	}
+	label := "Make Default"
+	if u.isDefault == 2 {
+		label = "Flow Is Default"
+	}
+	bw := u.buttonWidth(gtx, label, "")
+	if u.button(gtx, "settings/default", rect(w-bw, y+gtx.Dp(8), bw, gtx.Dp(28)), label, "", buttonNormal, u.isDefault != 2) {
+		u.run(func() error {
+			if err := u.b.MakeDefault(); err != nil {
+				return err
+			}
+			u.post(func() { u.isDefault = 0 }) // ask again: Windows lets the user decide
+			return nil
+		})
+	}
+	u.settingRow(gtx, y, w, bw, "Default Audio Player", "Opens your music files in Flow.")
 }
 
 func (u *UI) settingsLibrary(gtx C, pane image.Rectangle) {
@@ -246,7 +274,7 @@ func (u *UI) settingsSpotify(gtx C) {
 	u.label(gtx, rect(0, 0, w-gtx.Dp(112), gtx.Dp(46)), title2, u.th.text, name)
 	u.spotifyMark(gtx, "settings/spotify/mark", rect(w-gtx.Dp(104), 0, gtx.Dp(104), gtx.Dp(46)), spotifyHome)
 	y := gtx.Dp(48)
-	y += u.paragraph(gtx, rect(0, y, w, 0), body, u.th.text2, "Manage your Spotify app, Soloist player and account.", text.Start) + gtx.Dp(10)
+	y += u.paragraph(gtx, rect(0, y, w, 0), body, u.th.text2, map[string]string{"app": "The Spotify app plays.", "soloist": "Soloist plays, at up to 160 kbps for now."}[u.spotify.Player], text.Start) + gtx.Dp(10)
 	if message := spotifyStatusMessage(u.spotify); message != "" {
 		y += u.paragraph(gtx, rect(0, y, w, 0), callout, u.th.caution, message, text.Start) + gtx.Dp(10)
 	}

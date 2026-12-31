@@ -91,7 +91,7 @@ func describeFormat(f *core.AudioFormat) string {
 	}
 	codec := codecName(f.Codec)
 	if f.Codec == "spotify" {
-		codec = join(" ", "Spotify", tierNames[f.Tier])
+		codec = join(" · ", join(" ", "Spotify", tierNames[f.Tier]), tierRates[f.Tier])
 	}
 	rate := ""
 	if f.BitrateKbps > 0 {
@@ -101,6 +101,9 @@ func describeFormat(f *core.AudioFormat) string {
 }
 
 func describeOutput(p core.SignalPath) string {
+	if viaSpotifyApp(p) {
+		return "Handled by the Spotify app"
+	}
 	out := p.Output
 	if out.SampleRate <= 0 && out.BitDepth <= 0 {
 		return "Unknown format"
@@ -150,8 +153,14 @@ func reasonText(reason string, p core.SignalPath) string {
 		if p.Source != nil && p.Source.Codec != "" && p.Source.Codec != "spotify" {
 			return "The source uses " + codecName(p.Source.Codec) + ", a lossy format that removes some audio detail."
 		}
+		if p.Source != nil && p.Source.Tier == "high" {
+			return "Spotify currently limits Soloist to 160 kbps. For better sound, choose the Spotify app as the player in Spotify Setup."
+		}
 		return "The source is a lossy stream. Some audio detail was removed before it reached Flow."
 	default:
+		if viaSpotifyApp(p) {
+			return "Quality and output are chosen in the Spotify app, under Settings > Audio quality. Flow cannot see them."
+		}
 		return "The system does not report how it handles the audio."
 	}
 }

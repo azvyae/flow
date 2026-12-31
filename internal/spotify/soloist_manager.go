@@ -185,6 +185,9 @@ type SoloistStatus struct {
 	DeviceName string
 	// Err is why Soloist is not running, when it should be.
 	Err error
+	// Wanted is true while the supervisor means to keep Soloist running: it
+	// has not been told to stop and has not given up.
+	Wanted bool
 	// InspectErr is what was wrong with the executable when it was last
 	// looked at, also while Soloist is not wanted.
 	InspectErr error
@@ -417,6 +420,7 @@ func (m *Soloist) Status() SoloistStatus {
 		Active:     m.active,
 		DeviceName: m.deviceName,
 		Err:        m.lastErr,
+		Wanted:     m.want && !m.parked && !m.closed,
 		InspectErr: m.inspectErr,
 		Starts:     m.starts,
 	}

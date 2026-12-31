@@ -101,7 +101,7 @@ func wire(lifetime context.Context, sh *shell) error {
 		// A locked keychain or slow Soloist must not hold up the window.
 		go remote.Configure(ctx, account)
 	}
-	player := app.NewPlayerService(ctx, lib, local, remote.Player(), emit)
+	player := app.NewPlayerService(ctx, lib, local, app.NewSpotifySwitch(ctx, remote), emit)
 	sh.settings, sh.player = settings, player
 	sh.ui = ui.New(ui.Backend{
 		Player: player, Library: app.NewLibraryService(ctx, lib, pick(true), emit),
@@ -109,6 +109,7 @@ func wire(lifetime context.Context, sh *shell) error {
 		Settings: settings, Output: app.NewOutputService(ctx, settings, local, emit),
 		Info:    core.AppInfo{Name: appName, Version: version, Commit: commit, OS: runtime.GOOS, Arch: runtime.GOARCH},
 		OpenURL: openURL, Artwork: lib.ArtworkFile,
+		IsDefault: desktop.IsDefaultPlayer, MakeDefault: desktop.MakeDefaultPlayer,
 	}, sh)
 	emitMu.Lock()
 	for _, event := range pending {

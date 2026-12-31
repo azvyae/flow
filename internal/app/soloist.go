@@ -68,8 +68,7 @@ func findSoloist(downloads, own string) (string, error) {
 			continue
 		}
 		path := filepath.Join(downloads, e.Name())
-		archive := strings.HasSuffix(e.Name(), ".tar.gz") || strings.HasSuffix(e.Name(), ".zip")
-		if !archive && executableIn(path) == "" {
+		if !isSoloistArchive(path) && executableIn(path) == "" {
 			continue
 		}
 		if newest == nil || info.ModTime().After(newest.ModTime()) {
@@ -89,7 +88,17 @@ func findSoloist(downloads, own string) (string, error) {
 			return have, nil
 		}
 	}
-	// Unpack beside the old copy and swap, so a broken archive harms nothing.
+	return installSoloist(path, own)
+}
+
+func isSoloistArchive(path string) bool {
+	name := strings.ToLower(path)
+	return strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".tgz") || strings.HasSuffix(name, ".zip")
+}
+
+// installSoloist unpacks a downloaded archive into Flow's own folder. It does
+// so beside the old copy and swaps, so a broken archive harms nothing.
+func installSoloist(archive, own string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(own), 0o700); err != nil {
 		return "", err
 	}
@@ -98,11 +107,12 @@ func findSoloist(downloads, own string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(next)
-	if err := unpack(path, next); err != nil {
-		return "", fmt.Errorf("unpack %s: %w", newest.Name(), err)
+	name := filepath.Base(archive)
+	if err := unpack(archive, next); err != nil {
+		return "", &userError{name + " could not be unpacked. Download it from Spotify again.", err}
 	}
 	if executableIn(next) == "" {
-		return "", &userError{newest.Name() + " does not contain Soloist for this system.", nil}
+		return "", &userError{name + " does not contain Soloist for this system.", nil}
 	}
 	if err := os.RemoveAll(own); err != nil {
 		return "", err
@@ -164,7 +174,7 @@ func unpack(archive, dir string) error {
 		}
 		return errors.Join(err, f.Close())
 	}
-	if strings.HasSuffix(archive, ".zip") {
+	if strings.HasSuffix(strings.ToLower(archive), ".zip") {
 		z, err := zip.OpenReader(archive)
 		if err != nil {
 			return err

@@ -13,9 +13,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var allowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
+
 // SingleInstance uses a per-user Windows mutex and an authenticated local
 // activation socket. The endpoint lives in the user's config directory.
-func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(), error) {
+func SingleInstance(ctx context.Context, id string, launch Launch, open func(Launch)) (bool, func(), error) {
 	account, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return false, nil, err
@@ -41,7 +43,10 @@ func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(),
 			if !ok || !strings.HasPrefix(address, "127.0.0.1:") || len(token) != 32 {
 				return false, nil, errors.New("invalid activation endpoint")
 			}
-			return false, nil, activate(ctx, "tcp4", address, token)
+			// Windows only lets the process the user just started pass on the
+			// right to take the foreground.
+			allowSetForegroundWindow.Call(^uintptr(0))
+			return false, nil, activate(ctx, "tcp4", address, token, launch)
 		}
 		if err != nil {
 			return false, nil, err
@@ -63,7 +68,7 @@ func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(),
 			windows.CloseHandle(handle)
 			return false, nil, err
 		}
-		stop := serveActivation(listener, token, raise)
+		stop := serveActivation(listener, token, open)
 		return true, func() {
 			stop()
 			os.Remove(path)

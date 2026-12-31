@@ -20,6 +20,7 @@ type Parent struct {
 type windowActivation interface {
 	token(context.Context) string
 	dispatch()
+	activate(token string)
 	close(disconnected bool)
 }
 
@@ -27,6 +28,14 @@ type windowActivation interface {
 func (p Parent) DispatchActivation() {
 	if p.activation != nil {
 		p.activation.dispatch()
+	}
+}
+
+// Activate brings the window forward with a token from the program that asked
+// for it. Only Wayland needs one.
+func (p Parent) Activate(token string) {
+	if p.activation != nil && token != "" {
+		p.activation.activate(token)
 	}
 }
 

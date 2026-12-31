@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -358,7 +359,10 @@ func (s *pwStream) connect(target string, exclusive bool) error {
 
 	errbuf := (*C.char)(C.calloc(1, 256))
 	defer C.free(unsafe.Pointer(errbuf))
+	// The loop's lock belongs to the thread that took it.
+	runtime.LockOSThread()
 	C.sw_lock(b.conn)
+	defer runtime.UnlockOSThread()
 	defer C.sw_unlock(b.conn)
 	st := C.sw_stream_open(b.conn, &cfg, errbuf, 256)
 	if st == nil {
@@ -436,7 +440,9 @@ func (s *pwStream) Delay() int64 {
 	if !s.alive() {
 		return 0
 	}
+	runtime.LockOSThread()
 	C.sw_lock(s.b.conn)
+	defer runtime.UnlockOSThread()
 	defer C.sw_unlock(s.b.conn)
 	return int64(C.sw_stream_delay(s.c))
 }
@@ -452,9 +458,11 @@ func (s *pwStream) Close() error {
 	s.b.mu.Lock()
 	delete(s.b.streams, s)
 	s.b.mu.Unlock()
+	runtime.LockOSThread()
 	C.sw_lock(s.b.conn)
 	C.sw_stream_close(s.c)
 	C.sw_unlock(s.b.conn)
+	runtime.UnlockOSThread()
 	// The realtime callback is gone with the stream: the ring can go too.
 	s.free()
 	close(s.events)

@@ -181,7 +181,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func tokenAnswer(access, refresh string) func(http.ResponseWriter) {
 	return func(w http.ResponseWriter) {
-		body := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 3600, "scope": strings.Join(Scopes, " ")}
+		// No scope: OAuth leaves it out when everything asked for was granted.
+		body := map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 3600}
 		if refresh != "" {
 			body["refresh_token"] = refresh
 		}

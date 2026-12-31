@@ -79,30 +79,43 @@ type PlayerService struct {
 	localQueue localPlayQueue
 	localState core.PlaybackState
 
+	remoteKind    string // the player remote passes calls to, see SpotifySwitch
 	remoteMayPlay bool
-	remoteRun     int  // the Soloist process remoteMayPlay is about
+	remoteOurs    bool // Flow started it, not the user in the Spotify app
+	remoteRun     int  // the process remoteMayPlay is about
 	remoteQuieted bool // paused by Flow, but Soloist still reports the old status
 	remoteMuted   bool
 	remoteVolume  float64
 	remoteError   string
+	remoteTrack   string // the track that plays, "" while nothing does
+
+	plays    int  // counts Play calls, so a newer one replaces a waiting one
+	starting bool // the Spotify app is being started
+
+	// See player_recover.go.
+	last          *remoteMoment
+	lost          bool
+	lostRun       int
+	lostTimer     *time.Timer
+	grace         time.Duration
+	recoveredAt   time.Time
+	seekTo        *remoteSeek
+	soloistNotice bool // localState.Error says that Soloist stopped
 }
 
 // NewPlayerService starts listening for playback changes until ctx is canceled.
 // The caller retains ownership of the library and the two playback engines.
-func NewPlayerService(ctx context.Context, lib *library.Library, local *audio.Player, remote *spotify.Player, emit func(string, any)) *PlayerService {
+// remote is a SpotifySwitch, one of its players, or nil.
+func NewPlayerService(ctx context.Context, lib *library.Library, local *audio.Player, remote spotifyPlayback, emit func(string, any)) *PlayerService {
 	var index playerLibrary
 	var files localPlayback
-	var soloist spotifyPlayback
 	if lib != nil {
 		index = lib
 	}
 	if local != nil {
 		files = local
 	}
-	if remote != nil {
-		soloist = remote
-	}
-	return newPlayerService(ctx, index, files, soloist, emit)
+	return newPlayerService(ctx, index, files, remote, emit)
 }
 
 func newPlayerService(ctx context.Context, lib playerLibrary, local localPlayback, remote spotifyPlayback, emit func(string, any)) *PlayerService {
@@ -110,11 +123,14 @@ func newPlayerService(ctx context.Context, lib playerLibrary, local localPlaybac
 	p := &PlayerService{
 		ctx: ctx, cancel: cancel, lib: lib, local: local, remote: remote, emit: emit,
 		done: make(chan struct{}), wake: make(chan struct{}, 1),
-		localQueue: localPlayQueue{cursor: -1},
+		localQueue: localPlayQueue{cursor: -1}, grace: soloistGrace,
 		localState: core.PlaybackState{
 			Status: core.StatusStopped, Repeat: core.RepeatOff, Volume: 1,
 			SignalPath: core.SignalPath{Reasons: []string{}},
 		},
+	}
+	if remote != nil {
+		p.remoteKind = remote.Detail().Player
 	}
 	if local != nil {
 		d := local.Details()
@@ -182,6 +198,9 @@ func (p *PlayerService) publish() {
 		p.mu.Unlock()
 		return
 	}
+	if app, ok := p.remote.(spotifyApp); ok {
+		app.SetInUse(p.source == core.SourceSpotify)
+	}
 	var state core.PlaybackState
 	var queue core.Queue
 	if stateChanged {
@@ -207,14 +226,25 @@ func (p *PlayerService) State() core.PlaybackState {
 }
 
 func (p *PlayerService) stateLocked() core.PlaybackState {
+	if p.starting && !playingStatus(p.localState.Status) {
+		return core.PlaybackState{
+			Source: core.SourceSpotify, Status: core.StatusBuffering, Repeat: core.RepeatOff,
+			Volume: p.localState.Volume, SignalPath: core.SignalPath{Reasons: []string{}},
+		}
+	}
 	if p.source == core.SourceSpotify {
 		s := p.remote.State()
+		if p.lost {
+			s = p.last.state
+			track := clonePlayerTrack(*s.Track)
+			s.Track, s.SignalPath = &track, clonePlayerSignal(s.SignalPath)
+		}
 		s.Error = p.remoteError
 		if p.remoteMuted {
 			s.Muted, s.Volume = true, p.remoteVolume
 		}
 		if s.Track != nil {
-			if s.SignalPath.Source != nil && !s.SignalPath.Source.Lossless {
+			if s.SignalPath.Source != nil && s.SignalPath.Source.Tier != "" && !s.SignalPath.Source.Lossless {
 				s.SignalPath.Reasons = append(s.SignalPath.Reasons, "lossy_source")
 			}
 			s.SignalPath.Reasons = append(s.SignalPath.Reasons, "unknown")
@@ -242,6 +272,9 @@ func (p *PlayerService) Queue() core.Queue {
 
 func (p *PlayerService) queueLocked() core.Queue {
 	if p.source == core.SourceSpotify {
+		if p.lost {
+			return p.last.queue
+		}
 		return p.remote.Queue()
 	}
 	return p.localQueue.snapshot(p.source)
@@ -258,6 +291,9 @@ func (p *PlayerService) command(action string, fn func() error) error {
 
 // Play starts an explicit track list or a library context.
 func (p *PlayerService) Play(req core.PlayRequest) error {
+	if wanted, err := p.prepareSpotify(req); err != nil || !wanted {
+		return plain(err)
+	}
 	return p.command("play", func() error {
 		if (req.ContextID == "") == (len(req.TrackIDs) == 0) {
 			return errors.New("select a context or a track list")
@@ -303,6 +339,11 @@ func playerSource(ids []string) (core.Source, error) {
 func (p *PlayerService) Pause() error { return p.command("pause", p.pause) }
 
 func (p *PlayerService) pause() error {
+	p.cancelStart()
+	if p.lost {
+		p.endSpotify(false)
+		return nil
+	}
 	switch p.source {
 	case core.SourceSpotify:
 		return p.spotifyCommand(p.pauseSpotify)
@@ -323,6 +364,7 @@ func (p *PlayerService) resume() error {
 	case core.SourceSpotify:
 		return p.spotifyCommand(func(ctx context.Context) error {
 			p.expectSpotify()
+			p.remoteOurs = true
 			return p.remote.Resume(ctx)
 		})
 	case core.SourceLocal:
@@ -493,12 +535,12 @@ func (p *PlayerService) SetRepeat(mode core.RepeatMode) error {
 	})
 }
 
-// StopPlayback stops local playback or pauses Soloist, keeping the queue available.
+// StopPlayback stops local playback or pauses Spotify, keeping the queue available.
 func (p *PlayerService) StopPlayback() error {
 	return p.command("stop playback", func() error {
 		switch p.source {
 		case core.SourceSpotify:
-			return p.spotifyCommand(p.pauseSpotify)
+			return p.pause()
 		case core.SourceLocal:
 			if err := p.local.Stop(); err != nil {
 				return err
@@ -524,11 +566,20 @@ func (p *PlayerService) Stop() error {
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(p.ctx), 5*time.Second)
 		defer cancel()
+		defer func() {
+			p.resetLocal()
+			p.source = core.SourceNone
+		}()
+		p.forgetSpotify()
+		// The Spotify app outlives Flow. What Flow started ends with Flow; what
+		// the user started there goes on.
+		follows := p.remote != nil && p.remote.Detail().StartsItself && !(p.source == core.SourceSpotify && p.remoteOurs)
+		if follows {
+			return
+		}
 		if err := p.quietSpotify(ctx); err != nil {
 			p.stopErr = errors.Join(p.stopErr, fmt.Errorf("stop Spotify playback: %w", err))
 		}
-		p.resetLocal()
-		p.source = core.SourceNone
 	})
 	<-p.done
 	return p.stopErr

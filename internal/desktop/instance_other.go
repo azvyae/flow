@@ -5,6 +5,6 @@ package desktop
 import "context"
 
 // SingleInstance reports that desktop activation is unavailable.
-func SingleInstance(context.Context, string, func()) (bool, func(), error) {
+func SingleInstance(context.Context, string, Launch, func(Launch)) (bool, func(), error) {
 	return false, nil, ErrUnsupported
 }

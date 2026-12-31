@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/azvyae/flow/internal/core"
@@ -63,7 +65,8 @@ func (s *SpotifyService) Configure(cfg core.SpotifyConfig) (core.SpotifyStatus, 
 	return s.s.Configure(s.ctx, cfg), nil
 }
 
-// PickSoloist opens the file picker for the user's Soloist binary.
+// PickSoloist opens the file picker for the user's Soloist. The archive as it
+// was downloaded will do: it is unpacked into Flow's own folder.
 func (s *SpotifyService) PickSoloist() (string, error) {
 	if s.pick == nil {
 		return "", errors.New("spotify: file picker is unavailable")
@@ -72,7 +75,15 @@ func (s *SpotifyService) PickSoloist() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("spotify: choose Soloist: %w", err)
 	}
-	return path, nil
+	if path == "" || !isSoloistArchive(path) {
+		return path, nil
+	}
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("spotify: unpack Soloist: %w", err)
+	}
+	found, err := installSoloist(path, filepath.Join(config, "flow", "soloist"))
+	return found, plain(err)
 }
 
 // Login opens the system browser and waits for the Spotify sign-in to finish.

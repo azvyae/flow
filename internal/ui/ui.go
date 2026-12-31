@@ -36,6 +36,10 @@ type Backend struct {
 	Output   *flow.OutputService
 	Info     core.AppInfo
 	OpenURL  func(string) error
+	// IsDefault and MakeDefault ask for and set Flow as the system's audio
+	// player. Both may take a moment.
+	IsDefault   func() (bool, error)
+	MakeDefault func() error
 	// Artwork returns the file of a local cover, resized to about px.
 	Artwork func(ctx context.Context, key string, px int) (string, error)
 }
@@ -108,6 +112,7 @@ type UI struct {
 	tooltip               *tooltip
 	sideHeight            int
 	searched              string
+	isDefault             int   // 0 unknown, 1 no, 2 yes
 	seeking               int64 // while the pointer drags the scrubber, else -1
 	volume                throttle
 
@@ -303,6 +308,8 @@ func (u *UI) applyEvent(value any) {
 	case core.PlaybackState:
 		if v.Error != "" && v.Error != u.state.Error {
 			u.notice = v.Error
+		} else if v.Error == "" && u.notice != "" && u.notice == u.state.Error {
+			u.notice = "" // it works again
 		}
 		u.state = v
 	case core.Queue:
@@ -505,6 +512,14 @@ func (u *UI) Frame(gtx C) {
 		}
 	}
 	u.art.trim()
+	// The window ignores Invalidate while it draws, so look for what arrived
+	// meanwhile.
+	u.mu.Lock()
+	late := len(u.posted) > 0
+	u.mu.Unlock()
+	if late {
+		gtx.Execute(op.InvalidateCmd{})
+	}
 }
 
 // box draws f in a rectangle of the current box, with exact constraints.

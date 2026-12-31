@@ -234,6 +234,14 @@ int flow_activation_request(struct flow_activation *a) {
     return 1;
 }
 
+int flow_activation_activate(struct flow_activation *a, const char *token) {
+    if (!a->protocol)
+        return 0;
+    xdg_activation_v1_activate(a->protocol, token, a->surface);
+    wl_display_flush(a->display);
+    return 1;
+}
+
 int flow_activation_response(struct flow_activation *a, const char **token) {
     if (wl_display_dispatch_queue_pending(a->display, a->queue) < 0)
         return -1;

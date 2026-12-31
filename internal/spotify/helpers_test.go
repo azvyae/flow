@@ -21,6 +21,9 @@ import (
 var fakeSoloistBinary string
 
 func TestMain(m *testing.M) {
+	// No test may meet the session bus, and with it the Spotify app, of the
+	// person who runs it.
+	os.Setenv("DBUS_SESSION_BUS_ADDRESS", noBus)
 	code := func() int {
 		dir, err := os.MkdirTemp("", "flow-fakesoloist-")
 		if err != nil {
@@ -42,6 +45,9 @@ func TestMain(m *testing.M) {
 	}()
 	os.Exit(code)
 }
+
+// noBus is an address nothing listens on.
+const noBus = "unix:path=/nonexistent/flow-test-bus"
 
 // waitTimeout bounds every wait in the tests. Nothing sleeps: tests wait on
 // channels and give up after this long.

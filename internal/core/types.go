@@ -283,6 +283,10 @@ type SpotifyUser struct {
 type SpotifyStatus struct {
 	Configured       bool         `json:"configured"` // a client ID is saved
 	ClientID         string       `json:"clientId"`
+	Player           string       `json:"player"`       // "app" or "soloist", the one in effect
+	AppFound         bool         `json:"appFound"`     // the Spotify app is installed
+	AppRunning       bool         `json:"appRunning"`   // and running
+	NeedsConsent     bool         `json:"needsConsent"` // sign in again: Flow needs a permission it did not ask for before
 	SoloistPath      string       `json:"soloistPath"`
 	SoloistFound     bool         `json:"soloistFound"`
 	SoloistVersion   string       `json:"soloistVersion"`
@@ -309,6 +313,10 @@ type Settings struct {
 	Normalization  bool   `json:"normalization"`  // Spotify loudness normalization (off = untouched samples)
 	ResumeOnStart  bool   `json:"resumeOnStart"`
 	CloseToTray    bool   `json:"closeToTray"` // closing the window keeps Flow playing in the tray
+	// SpotifyPlayer says who plays Spotify: "app" (the Spotify app, best sound and
+	// downloads), "soloist" (light, high quality) or "" (not chosen yet: Soloist
+	// when one is set up, else the app).
+	SpotifyPlayer string `json:"spotifyPlayer"`
 }
 
 type AppInfo struct {

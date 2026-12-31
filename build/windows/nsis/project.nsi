@@ -32,6 +32,40 @@ VIAddVersionKey "LegalCopyright" "© 2026 Azvya Erstevan"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Audio files. Everything is per user, and Windows asks before Flow becomes a
+; default. Keep the list in step with internal/desktop/defaultplayer_windows.go.
+!define CAPABILITIES_KEY "Software\Azvya\Flow\Capabilities"
+
+!macro ForEachAudioType ACTION
+  !insertmacro ${ACTION} "flac" "FLAC Audio"
+  !insertmacro ${ACTION} "mp3" "MP3 Audio"
+  !insertmacro ${ACTION} "m4a" "MPEG-4 Audio"
+  !insertmacro ${ACTION} "wav" "WAV Audio"
+  !insertmacro ${ACTION} "aiff" "AIFF Audio"
+  !insertmacro ${ACTION} "aif" "AIFF Audio"
+  !insertmacro ${ACTION} "aifc" "AIFF-C Audio"
+  !insertmacro ${ACTION} "ogg" "Ogg Vorbis Audio"
+!macroend
+
+!macro RegisterAudioType EXT NAME
+  WriteRegStr HKCU "Software\Classes\Flow.${EXT}" "" "${NAME}"
+  WriteRegStr HKCU "Software\Classes\Flow.${EXT}\DefaultIcon" "" "$INSTDIR\flow.exe,0"
+  WriteRegStr HKCU "Software\Classes\Flow.${EXT}\shell\open" "MultiSelectModel" "Player"
+  WriteRegStr HKCU "Software\Classes\Flow.${EXT}\shell\open\command" "" '"$INSTDIR\flow.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.${EXT}\OpenWithProgids" "Flow.${EXT}" ""
+  WriteRegStr HKCU "${CAPABILITIES_KEY}\FileAssociations" ".${EXT}" "Flow.${EXT}"
+!macroend
+
+!macro UnregisterAudioType EXT NAME
+  DeleteRegKey HKCU "Software\Classes\Flow.${EXT}"
+  DeleteRegValue HKCU "Software\Classes\.${EXT}\OpenWithProgids" "Flow.${EXT}"
+!macroend
+
+; SHCNE_ASSOCCHANGED: Explorer reads the associations again.
+!macro AssociationsChanged
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Flow needs a 64-bit version of Windows." /SD IDOK
@@ -57,6 +91,13 @@ Section "Flow"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+
+  WriteRegStr HKCU "${CAPABILITIES_KEY}" "ApplicationName" "Flow"
+  WriteRegStr HKCU "${CAPABILITIES_KEY}" "ApplicationDescription" "Audio player for Spotify and local files"
+  WriteRegStr HKCU "${CAPABILITIES_KEY}" "ApplicationIcon" "$INSTDIR\flow.exe,0"
+  !insertmacro ForEachAudioType RegisterAudioType
+  WriteRegStr HKCU "Software\RegisteredApplications" "Flow" "${CAPABILITIES_KEY}"
+  !insertmacro AssociationsChanged
 SectionEnd
 
 Section "Uninstall"
@@ -68,4 +109,10 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+
+  DeleteRegValue HKCU "Software\RegisteredApplications" "Flow"
+  DeleteRegKey HKCU "Software\Azvya\Flow"
+  DeleteRegKey /ifempty HKCU "Software\Azvya"
+  !insertmacro ForEachAudioType UnregisterAudioType
+  !insertmacro AssociationsChanged
 SectionEnd

@@ -75,7 +75,9 @@ func (u *UI) trackActions(tracks []core.Track, from string, play func(), enqueue
 			}})
 		}
 	}
-	if local {
+	// Files opened from outside are not in the library, so no playlist can
+	// hold them.
+	if local && !strings.HasPrefix(tr.ID, "local:file:") {
 		items = menuGroup(items, menuItem{label: "Add to Playlist", icon: "playlist", do: func() {
 			u.addToPlaylistMenu(ids)
 		}})

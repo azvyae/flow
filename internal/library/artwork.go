@@ -97,7 +97,8 @@ type artwork struct {
 	mu       sync.Mutex
 	stopped  bool
 	inflight map[string]*artCall
-	misses   map[string]error // keys that could not be served, until the next scan
+	misses   map[string]error  // keys that could not be served, until the next scan
+	outside  map[string]string // key -> file that is not in the library, see DescribeFiles
 }
 
 type artCall struct {
@@ -113,6 +114,7 @@ func newArtwork(l *Library, dir string) *artwork {
 		sem:      make(chan struct{}, max(1, min(3, runtime.NumCPU()/2))),
 		inflight: map[string]*artCall{},
 		misses:   map[string]error{},
+		outside:  map[string]string{},
 	}
 }
 
@@ -406,6 +408,9 @@ func (a *artwork) original(ctx context.Context, key string) ([]byte, error) {
 		if data, err := readImageFile(p); err == nil && contentKey(data) == key {
 			return data, nil
 		}
+	}
+	if data := a.outsideOriginal(key); data != nil {
+		return data, nil
 	}
 	return nil, fmt.Errorf("%w: artwork %s", ErrNotFound, key)
 }

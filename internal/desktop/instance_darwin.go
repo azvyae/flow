@@ -13,7 +13,7 @@ import (
 
 // SingleInstance uses a user-owned Unix socket and lock. The lock releases
 // automatically on a crash, so a new primary can remove a stale socket.
-func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(), error) {
+func SingleInstance(ctx context.Context, id string, launch Launch, open func(Launch)) (bool, func(), error) {
 	// Darwin limits socket paths to 103 bytes. TMPDIR can be long.
 	dir := filepath.Join("/tmp", id+"."+strconv.Itoa(os.Getuid()))
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
@@ -37,7 +37,7 @@ func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(),
 		if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			lock.Close()
 			if errors.Is(err, unix.EWOULDBLOCK) {
-				err = activate(ctx, "unix", path, message)
+				err = activate(ctx, "unix", path, message, launch)
 			}
 			return false, nil, err
 		}
@@ -50,7 +50,7 @@ func SingleInstance(ctx context.Context, id string, raise func()) (bool, func(),
 			lock.Close()
 			return false, nil, err
 		}
-		stop := serveActivation(listener, message, raise)
+		stop := serveActivation(listener, message, open)
 		return true, func() {
 			stop()
 			lock.Close()

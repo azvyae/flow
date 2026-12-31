@@ -37,7 +37,13 @@ type Config struct {
 	// LoginTimeout is how long a sign-in may stay open. Default 5 minutes.
 	LoginTimeout time.Duration
 
+	// SessionBus is the address of the bus the Spotify app is looked for on
+	// (Linux). "" means the user's session bus.
+	SessionBus string
+
 	// Test hooks.
+	appHost      appHost
+	appTiming    *appTiming
 	now          func() time.Time
 	sleep        func(ctx context.Context, d time.Duration) error
 	redirectPort int
@@ -53,12 +59,17 @@ type Service struct {
 	api     *Client
 	soloist *Soloist
 	player  *Player
+	app     *AppPlayer
 
 	reconcileMu sync.Mutex // see reconcile
+	playerMu    sync.Mutex // see choosePlayer
+	playerMoved chan struct{}
 
 	mu           sync.Mutex
 	cfg          core.SpotifyConfig
 	opts         Options
+	choice       string // "app", "soloist" or "" (undecided)
+	mode         string // the one in effect
 	user         *core.SpotifyUser
 	userErr      error
 	fetchingUser bool
@@ -108,7 +119,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	endpoints := cfg.Endpoints.withDefaults()
 
-	s := &Service{log: cfg.Logger, subs: make(map[*statusSub]struct{})}
+	s := &Service{log: cfg.Logger, subs: make(map[*statusSub]struct{}), mode: PlayerApp, playerMoved: make(chan struct{}, 1)}
 	s.auth = &authenticator{
 		endpoints:    endpoints,
 		http:         cfg.HTTPClient,
@@ -137,14 +148,89 @@ func New(cfg Config) (*Service, error) {
 	s.player.onPremium = s.publish
 	s.player.mu.Unlock()
 	s.soloist.onStatus(s.publish)
+	s.auth.appPlayer = true
+	s.app = newAppPlayer(s.api, s.auth, cfg.Logger)
+	s.app.bus, s.app.premium, s.app.setPremium, s.app.onStatus = cfg.SessionBus, s.player.Premium, s.player.setPremium, s.publish
+	if cfg.appHost != nil {
+		s.app.host = cfg.appHost
+	}
+	if cfg.appTiming != nil {
+		s.app.timing = *cfg.appTiming
+	}
 	return s, nil
 }
 
 // API returns the Web API client.
 func (s *Service) API() *Client { return s.api }
 
-// Player returns the player on the Soloist device.
+// Player returns the player on the Soloist device. See PlayerMode for which
+// of the two players is in effect.
 func (s *Service) Player() *Player { return s.player }
+
+// AppPlayer returns the player that controls the user's Spotify app.
+func (s *Service) AppPlayer() *AppPlayer { return s.app }
+
+// PlayerMode says which player is in effect: PlayerApp or PlayerSoloist.
+func (s *Service) PlayerMode() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mode
+}
+
+// PlayerMoved receives a value after the player in effect has changed.
+func (s *Service) PlayerMoved() <-chan struct{} { return s.playerMoved }
+
+// SetPlayer applies the user's choice of player. "" leaves it to Flow:
+// Soloist when one is set up, else the Spotify app.
+func (s *Service) SetPlayer(choice string) {
+	s.mu.Lock()
+	s.choice = choice
+	s.mu.Unlock()
+	s.choosePlayer()
+	s.reconcile()
+	s.publish()
+}
+
+// choosePlayer works out which player is in effect. The old one is paused
+// before the new one takes over, so the two are never heard together.
+func (s *Service) choosePlayer() {
+	s.playerMu.Lock()
+	defer s.playerMu.Unlock()
+	s.mu.Lock()
+	next, old := s.choice, s.mode
+	if next == "" {
+		next = PlayerApp
+		if s.cfg.SoloistPath != "" {
+			next = PlayerSoloist
+		}
+	}
+	s.mu.Unlock()
+	if next == old {
+		return
+	}
+	var playing core.PlaybackStatus
+	pause := s.player.Pause
+	if old == PlayerApp {
+		playing, pause = s.app.State().Status, s.app.Pause
+	} else {
+		playing = s.player.State().Status
+	}
+	if playing == core.StatusPlaying || playing == core.StatusBuffering {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := pause(ctx); err != nil {
+			s.log.Warn("spotify: could not pause the old player", "player", old, "error", logReason(err))
+		}
+		cancel()
+	}
+	s.mu.Lock()
+	s.mode = next
+	s.mu.Unlock()
+	s.auth.setAppPlayer(next == PlayerApp)
+	select {
+	case s.playerMoved <- struct{}{}:
+	default:
+	}
+}
 
 // Soloist returns the Soloist supervisor, for its events and its raw
 // commands.
@@ -186,6 +272,7 @@ func (s *Service) Configure(ctx context.Context, cfg core.SpotifyConfig) core.Sp
 	if err := s.auth.load(ctx); err != nil {
 		s.log.Warn("spotify: could not read the token store", "error", err)
 	}
+	s.choosePlayer()
 	s.soloist.Configure(cfg.SoloistPath, opts)
 	// Show the version and the expiry during setup, before Soloist runs.
 	ictx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -210,8 +297,9 @@ func (s *Service) SetOptions(opts Options) {
 	s.soloist.Configure(path, opts)
 }
 
-// reconcile runs Soloist exactly while the user is signed in: the device is
-// part of the connection to Spotify and goes away with it.
+// reconcile runs the player in effect exactly while the user is signed in:
+// it is part of the connection to Spotify and goes away with it. Soloist
+// does not run while the Spotify app is the player.
 //
 // It is called from several goroutines (Configure, the sign-in callback, a
 // token refresh). The lock makes "read the sign-in state, then start or
@@ -220,18 +308,23 @@ func (s *Service) reconcile() {
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
 	s.mu.Lock()
-	closed := s.closed
+	closed, mode := s.closed, s.mode
 	s.mu.Unlock()
 	if closed {
 		return
 	}
-	if st := s.auth.state(); st.clientID != "" && st.hasToken {
+	st := s.auth.state()
+	signedIn := st.clientID != "" && st.hasToken
+	s.app.setActive(signedIn && mode == PlayerApp)
+	if signedIn && mode == PlayerSoloist {
 		s.soloist.Start()
-		s.fetchUser()
-		return
+	} else {
+		// Not waited for: this runs inside callbacks.
+		s.soloist.halt()
 	}
-	// Not waited for: this runs inside callbacks.
-	s.soloist.halt()
+	if signedIn {
+		s.fetchUser()
+	}
 }
 
 // authChanged is called by the authenticator when the sign-in state moved.
@@ -356,6 +449,7 @@ func (s *Service) Close() error {
 	s.mu.Unlock()
 	s.auth.close()
 	s.player.Close()
+	s.app.Close()
 	err := s.soloist.Close()
 	for sub := range subs {
 		sub.close()
@@ -373,7 +467,7 @@ type StatusDetail struct {
 	RefreshExpiresAt time.Time
 	// ErrorCode names the problem in Status().Error for the interface:
 	// "", keychain, reauth_required, invalid_client, not_allowlisted, quota_exceeded,
-	// premium_required, soloist_not_found, soloist_expired, soloist_failed.
+	// premium_required, app_not_found, soloist_not_found, soloist_expired, soloist_failed.
 	ErrorCode string
 	// Soloist is the supervisor's own snapshot.
 	Soloist SoloistStatus
@@ -395,7 +489,7 @@ func (s *Service) Detail() StatusDetail {
 		Soloist:          s.soloist.Status(),
 		Premium:          s.player.Premium(),
 		RedirectURI:      RedirectURI,
-		Scopes:           append([]string(nil), Scopes...),
+		Scopes:           scopesFor(s.PlayerMode() == PlayerApp),
 	}
 }
 
@@ -411,7 +505,7 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 	premium := s.player.Premium()
 
 	s.mu.Lock()
-	cfg := s.cfg
+	cfg, mode := s.cfg, s.mode
 	userErr := s.userErr
 	var user *core.SpotifyUser
 	if s.user != nil {
@@ -423,6 +517,8 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 	st := core.SpotifyStatus{
 		Configured:       a.clientID != "",
 		ClientID:         a.clientID,
+		Player:           mode,
+		NeedsConsent:     mode == PlayerApp && a.hasToken && !a.needReauth && !a.canReadPlayback,
 		SoloistPath:      cfg.SoloistPath,
 		SoloistFound:     so.Found,
 		SoloistVersion:   so.Info.Version,
@@ -433,6 +529,9 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 		DeviceLoggedIn:   so.LoggedIn,
 		DeviceActive:     so.Active,
 		SoloistExpiresAt: 0,
+	}
+	if mode == PlayerApp {
+		st.AppFound, st.AppRunning = s.app.presence()
 	}
 	if so.Path != "" {
 		st.SoloistPath = so.Path
@@ -471,17 +570,19 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 		code, st.Error = "quota_exceeded", "Spotify is temporarily unavailable: the request quota of this client ID is used up. Try again later."
 	case premium == PremiumMissing:
 		code, st.Error = "premium_required", "Spotify playback needs Spotify Premium."
-	case so.State == SoloistExpired:
+	case mode == PlayerApp && a.hasToken && !st.AppFound:
+		code, st.Error = "app_not_found", "The Spotify app was not found. Install it from Spotify and sign in there."
+	case mode == PlayerSoloist && so.State == SoloistExpired:
 		code, st.Error = "soloist_expired", "This Soloist build has expired (builds work for 90 days). Download the current build from Spotify and replace the file."
-	case so.State == SoloistNotFound:
+	case mode == PlayerSoloist && so.State == SoloistNotFound:
 		code, st.Error = "soloist_not_found", "Soloist was not found. Download it from Spotify and choose the file."
-	case so.State == SoloistFailed && so.Err != nil:
+	case mode == PlayerSoloist && so.State == SoloistFailed && so.Err != nil:
 		code, st.Error = "soloist_failed", soloistFailure(so.Err)
-	case !so.Found && so.Err != nil && errors.Is(so.Err, ErrSoloistInvalid):
+	case mode == PlayerSoloist && !so.Found && so.Err != nil && errors.Is(so.Err, ErrSoloistInvalid):
 		code, st.Error = "soloist_failed", soloistFailure(so.Err)
-	case errors.Is(so.InspectErr, ErrSoloistExpired):
+	case mode == PlayerSoloist && errors.Is(so.InspectErr, ErrSoloistExpired):
 		code, st.Error = "soloist_expired", "This Soloist build has expired (builds work for 90 days). Download the current build from Spotify and replace the file."
-	case errors.Is(so.InspectErr, ErrSoloistInvalid):
+	case mode == PlayerSoloist && errors.Is(so.InspectErr, ErrSoloistInvalid):
 		code, st.Error = "soloist_failed", soloistFailure(so.InspectErr)
 	case a.storeErr != nil && a.hasToken:
 		code, st.Error = "keychain", "Flow could not save your Spotify sign-in in the system keychain, so you will have to sign in again next time."
