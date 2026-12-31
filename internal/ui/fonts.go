@@ -55,6 +55,12 @@ func newShaper() *text.Shaper {
 	if err := fm.UseSystemFonts(cache); err != nil {
 		return text.NewShaper()
 	}
+	if runtime.GOOS == "darwin" {
+		// The system font is hidden from the list of families.
+		if faces := instances("/System/Library/Fonts/SFNS.ttf"); faces != nil {
+			return text.NewShaper(text.WithCollection(faces))
+		}
+	}
 	for _, family := range systemFamilies() {
 		var loc fontscan.Location
 		for _, l := range fm.FindSystemFonts(family) {

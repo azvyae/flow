@@ -254,7 +254,7 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 		ops                                           op.Ops
 		mode                                          gio.WindowMode
 		metric                                        unit.Metric
-		closing, quitting, reopening, wayland, toTray bool
+		closing, quitting, reopening, wayland, toTray, drawn bool
 	)
 	for {
 		switch e := w.Event().(type) {
@@ -280,6 +280,9 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			}
 		case gio.ConfigEvent:
 			mode = e.Config.Mode
+			// Gio hides the Mac's window buttons whenever it configures an
+			// undecorated window, which it also does after the view exists.
+			sh.refreshNativeWindow(w)
 			sh.ui.SetWindow(e.Config.Focused, mode == gio.Maximized)
 			desktop.MenuFullscreen(mode == gio.Fullscreen)
 			if metric.PxPerDp != 0 && !closing && !restoreMax {
@@ -292,6 +295,10 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			}
 			sh.ui.Frame(gio.NewContext(&ops, e))
 			e.Frame(&ops)
+			if !drawn {
+				drawn = true
+				sh.refreshNativeWindow(w)
+			}
 			if !*ready {
 				*ready = true
 				sh.logger.Info("interface ready", "after", time.Since(started).Round(time.Millisecond).String())
