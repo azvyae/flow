@@ -51,7 +51,7 @@ func NewOutputService(ctx context.Context, settings *SettingsService, _ *audio.P
 func (s *OutputService) Devices() ([]core.OutputDevice, error) {
 	devices, err := s.list(s.ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list output devices: %w", err)
+		return nil, plain(fmt.Errorf("list output devices: %w", err))
 	}
 	out := make([]core.OutputDevice, 0, len(devices))
 	for _, device := range devices {
