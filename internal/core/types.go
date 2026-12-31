@@ -308,7 +308,7 @@ type Settings struct {
 	Exclusive      bool   `json:"exclusive"`      // take the device exclusively for bit-perfect output
 	Normalization  bool   `json:"normalization"`  // Spotify loudness normalization (off = untouched samples)
 	ResumeOnStart  bool   `json:"resumeOnStart"`
-	CloseToTray    bool   `json:"closeToTray"`    // closing the window keeps Flow playing in the tray
+	CloseToTray    bool   `json:"closeToTray"` // closing the window keeps Flow playing in the tray
 }
 
 type AppInfo struct {

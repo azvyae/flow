@@ -86,16 +86,10 @@ func (s *SettingsService) Get() core.Settings {
 
 // Update validates, applies and persists the requested settings.
 func (s *SettingsService) Update(next core.Settings) (core.Settings, error) {
-	current, err := s.update(next)
-	return current, plain(err)
-}
-
-
-// update validates, applies and persists the requested settings.
-func (s *SettingsService) update(next core.Settings) (core.Settings, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.update(next)
+	current, err := s.update(next)
+	return current, plain(err)
 }
 
 func (s *SettingsService) setOutputDevice(id string) error {
