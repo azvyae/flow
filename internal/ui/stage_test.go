@@ -184,8 +184,11 @@ func (s *stage) frame() {
 
 // settle draws until background work and animations had time to finish.
 func (s *stage) settle() {
-	for end := time.Now().Add(700 * time.Millisecond); time.Now().Before(end); time.Sleep(8 * time.Millisecond) {
+	// By the clock for work in the background, by frames for a slow machine.
+	end := time.Now().Add(700 * time.Millisecond)
+	for n := 0; n < 40 || time.Now().Before(end); n++ {
 		s.frame()
+		time.Sleep(8 * time.Millisecond)
 	}
 }
 

@@ -90,19 +90,20 @@ func instances(file string) []text.FontFace {
 	if err != nil {
 		return nil
 	}
+	ld, err := ot.NewLoader(bytes.NewReader(data))
+	if err != nil || !ld.HasTable(ot.MustNewTag("fvar")) {
+		return nil
+	}
+	parsed, err := gofont.NewFont(ld)
+	if err != nil {
+		return nil
+	}
 	var out []text.FontFace
 	for _, w := range []font.Weight{font.Normal, font.Medium, font.SemiBold, font.Bold} {
-		// Gio tells faces apart by their Font, so each weight needs its own.
-		// They share the file's bytes.
-		ld, err := ot.NewLoader(bytes.NewReader(data))
-		if err != nil || !ld.HasTable(ot.MustNewTag("fvar")) {
-			return nil
-		}
-		f, err := gofont.NewFont(ld)
-		if err != nil {
-			return nil
-		}
-		face := gofont.NewFace(f)
+		// Gio tells faces apart by the address of their Font, so each weight
+		// gets a copy. The copies share the parsed tables, which are large.
+		f := *parsed
+		face := gofont.NewFace(&f)
 		// A little heavier than nominal: blending in linear light thins dark text.
 		face.SetVariations([]gofont.Variation{{Tag: wght, Value: float32(w) + 440}})
 		out = append(out, text.FontFace{Font: font.Font{Typeface: flowFace, Weight: w}, Face: instance{face}})
