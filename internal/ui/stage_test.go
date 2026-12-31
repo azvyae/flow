@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -122,9 +123,10 @@ func newStage(t testing.TB, albums int) *stage {
 		t.Fatal(err)
 	}
 	s := &stage{t: t, size: image.Pt(1180, 760), scale: 1}
+	var ready atomic.Pointer[UI] // services report from their own goroutines
 	emit := func(name string, v any) {
-		if s.u != nil {
-			s.u.Emit(name, v)
+		if u := ready.Load(); u != nil {
+			u.Emit(name, v)
 		}
 	}
 	if albums > 0 {
@@ -150,6 +152,7 @@ func newStage(t testing.TB, albums int) *stage {
 	b.Output = flow.NewOutputService(ctx, settings, engine, nil)
 	mac = false
 	s.u = New(b, stageHost{s})
+	ready.Store(s.u)
 	t.Cleanup(func() {
 		cancel()
 		_ = b.Player.Stop()
