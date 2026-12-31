@@ -18,9 +18,11 @@ static EGLBoolean (*real_interval)(EGLDisplay, EGLint);
 static EGLBoolean (*real_current)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 
-// Gio makes the context current on the thread that creates the surface.
-static __thread EGLDisplay waiting;
-static __thread EGLint wanted;
+// Not thread-local, which would need the dynamic loader as a library. Flow has
+// one window, whose thread is the only one to ask.
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static EGLDisplay waiting;
+static EGLint wanted;
 
 static void find(void) {
 	void *egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
@@ -35,8 +37,10 @@ EGLBoolean eglSwapInterval(EGLDisplay display, EGLint interval) {
 	if (real_interval == NULL)
 		return EGL_FALSE;
 	if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
+		pthread_mutex_lock(&lock);
 		waiting = display;
 		wanted = interval;
+		pthread_mutex_unlock(&lock);
 		return EGL_TRUE;
 	}
 	return real_interval(display, interval);
@@ -47,9 +51,13 @@ EGLBoolean eglMakeCurrent(EGLDisplay display, EGLSurface draw, EGLSurface read, 
 	if (real_current == NULL)
 		return EGL_FALSE;
 	EGLBoolean ok = real_current(display, draw, read, context);
-	if (ok && context != EGL_NO_CONTEXT && draw != EGL_NO_SURFACE && waiting != EGL_NO_DISPLAY && waiting == display) {
-		real_interval(display, wanted);
-		waiting = EGL_NO_DISPLAY;
+	if (ok && context != EGL_NO_CONTEXT && draw != EGL_NO_SURFACE) {
+		pthread_mutex_lock(&lock);
+		if (waiting != EGL_NO_DISPLAY && waiting == display) {
+			real_interval(display, wanted);
+			waiting = EGL_NO_DISPLAY;
+		}
+		pthread_mutex_unlock(&lock);
 	}
 	return ok;
 }

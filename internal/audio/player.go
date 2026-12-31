@@ -374,6 +374,11 @@ func (p *Player) run() {
 		}
 		select {
 		case fn := <-p.cmds:
+			if p.stream != nil && (p.state == core.StatusPlaying || p.state == core.StatusBuffering) {
+				// The next track may have begun since the last wake-up. The
+				// command is about what is heard now.
+				p.boundaries(p.played())
+			}
 			fn()
 		case <-p.timer.C:
 		case <-p.revert.C:
