@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs one heavy command at a time (go build/test/vet/get, bun install/build, wails3 ...)
+# inside a memory cap, so parallel work cannot run the machine out of memory.
+#
+#   scripts/capped go test ./internal/audio/...
+#   SWARA_MEM=2G scripts/capped bun run build
+#
+# A second call waits until the first one has finished.
+set -euo pipefail
+
+# Optional machine-specific environment (toolchain paths, private sysroot).
+ENV_FILE="${SWARA_ENV:-$HOME/.cache/swara-sysroot/env.sh}"
+# shellcheck disable=SC1090
+[ -f "$ENV_FILE" ] && . "$ENV_FILE"
+
+export GOFLAGS="${GOFLAGS:--p=4}"
+
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/swara-build.lock"
+exec 9>"$LOCK"
+flock 9
+
+if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet true >/dev/null 2>&1; then
+  exec systemd-run --user --scope --quiet -p MemoryMax="${SWARA_MEM:-3G}" -p MemorySwapMax=0 -- "$@"
+fi
+exec "$@"
