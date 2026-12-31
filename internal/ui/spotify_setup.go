@@ -25,27 +25,17 @@ type setupStep int
 const (
 	stepClient setupStep = iota // Flow has no client ID yet
 	stepSignIn
-	stepPlayer // the Spotify app or Soloist
-	stepApp    // the app is chosen but not installed
 	stepSoloist
 	stepKey
 	stepPair
 	stepDone
 )
 
-func (s *spotifySetupState) step(st core.SpotifyStatus, chosen string) setupStep {
-	signedIn := st.LoggedIn && !st.NeedsConsent
+func (s *spotifySetupState) step(st core.SpotifyStatus) setupStep {
 	switch {
-	case st.Configured && !s.another && signedIn && (s.choosing || chosen == "" && !st.DeviceLoggedIn):
-		return stepPlayer
-	case st.Configured && !s.another && signedIn && st.Player == "app":
-		if !st.AppFound {
-			return stepApp
-		}
-		return stepDone
 	case !st.Configured || s.another:
 		return stepClient
-	case !signedIn:
+	case !st.LoggedIn:
 		return stepSignIn
 	case !st.SoloistFound || st.SoloistExpiresAt > 0 && time.Now().UnixMilli() > st.SoloistExpiresAt:
 		return stepSoloist
@@ -121,7 +111,7 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 		y += gtx.Dp(34)
 	}
 
-	step := s.step(st, u.settings.SpotifyPlayer)
+	step := s.step(st)
 	switch step {
 	case stepClient:
 		title("Sign in with Spotify", "Spotify asks every person to connect Flow through a free app of their own. You do this once, in two steps.")
@@ -155,11 +145,7 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 			quiet("setup/keep", "Cancel", func() { s.another = false })
 		}
 	case stepSignIn:
-		detail := "Your browser opens Spotify’s page. Agree there, and Flow does the rest."
-		if st.NeedsConsent {
-			detail = "To play through the Spotify app, Flow needs one more permission. Sign in once more."
-		}
-		title("Sign in with Spotify", detail)
+		title("Sign in with Spotify", "Your browser opens Spotify’s page. Agree there, and Flow does the rest.")
 		wide("setup/sign-in", "Sign In with Spotify", "", buttonProminent, free, u.spotifySignIn)
 		if free {
 			quiet("setup/another", "Use Another Client ID", func() {
@@ -167,18 +153,6 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 				s.client.SetText(st.ClientID)
 			})
 		}
-	case stepPlayer:
-		title("Who should play Spotify?", "You can change this at any time.")
-		if u.setupChoice(gtx, &y, w, "setup/app", "monitor", "The Spotify app", "Best sound. You choose the quality and the downloads there, lossless included if your plan has it. Needs about 1 GB of memory.") {
-			u.choosePlayer("app")
-		}
-		if u.setupChoice(gtx, &y, w, "setup/soloist", "speaker-hifi", "Soloist", "Lightest: about 35 MB of memory. Spotify currently limits it to 160 kbps, without downloads.") {
-			u.choosePlayer("soloist")
-		}
-	case stepApp:
-		title("Install the Spotify app", "Flow plays through it and stays your player. Install it, sign in there, and come back.")
-		wide("setup/get-app", "Get Spotify", "arrow-square-out", buttonProminent, true, func() { u.openExternal("https://www.spotify.com/download/") })
-		quiet("setup/change", "Choose Another Player", func() { s.choosing = true })
 	case stepSoloist:
 		u.lookForSoloist(gtx)
 		title("Add Spotify’s player", spotifyAccount(st)+". You can browse now. To play, Flow needs Soloist, Spotify’s own player.")
@@ -223,12 +197,9 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 	case stepDone:
 		title("Spotify is ready", spotifyAccount(st)+".")
 		wide("setup/open", "Show My Library", "", buttonProminent, true, func() { u.goTo("spotify/albums", "") })
-		if st.Player == "app" {
-			para("The Spotify app plays. Choose quality and downloads there, under Settings and on each album or playlist.", u.th.text3)
-		} else if st.SoloistExpiresAt > 0 {
+		if st.SoloistExpiresAt > 0 {
 			para("Soloist plays, at up to 160 kbps for now. It works until "+time.UnixMilli(st.SoloistExpiresAt).Format("January 2, 2006")+".", u.th.text3)
 		}
-		quiet("setup/change", "Change the Player", func() { s.choosing = true })
 	}
 
 	if st.LoggedIn && !u.spotifyCanPlay() {
@@ -246,7 +217,7 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 		para(s.failure, u.th.danger)
 	} else if s.feedback != "" {
 		para(s.feedback, u.th.positive)
-	} else if m := spotifyStatusMessage(st); m != "" && step != stepSoloist && step != stepClient && step != stepPlayer {
+	} else if m := spotifyStatusMessage(st); m != "" && step != stepSoloist && step != stepClient {
 		para(m, u.th.caution)
 	}
 	if st.LoggedIn && free {
@@ -259,37 +230,6 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 		u.openExternal(flowRepo + "/blob/main/PRIVACY.md")
 	}
 	return y + gtx.Dp(44)
-}
-
-// choosePlayer saves who plays Spotify.
-func (u *UI) choosePlayer(player string) {
-	s := &u.spotifySetup
-	s.choosing = false
-	u.spotifyWork("Changing the player…", "", "", func() error {
-		next := u.b.Settings.Get()
-		next.SpotifyPlayer = player
-		_, err := u.b.Settings.Update(next)
-		return err
-	}, nil)
-}
-
-// setupChoice is a large option with a sentence about what it means.
-func (u *UI) setupChoice(gtx C, y *int, w int, id, icon, head, detail string) bool {
-	x, pad := gtx.Dp(52), gtx.Dp(14)
-	call, size := u.layoutText(gtx, w-x-pad, callout, u.th.text2, detail, textOpts{lines: -1})
-	h := pad + gtx.Dp(22) + size.Y + pad
-	t := u.pressable(gtx, id, rect(0, *y, w, h), head+". "+detail, true, func(gtx C, t touch) {
-		all := image.Rectangle{Max: gtx.Constraints.Max}
-		fillRound(gtx.Ops, u.th.control, all, gtx.Dp(radiusL))
-		u.wash(gtx, t, gtx.Dp(radiusL), false)
-		strokeRound(gtx.Ops, u.th.controlBorder, all, gtx.Dp(radiusL), float32(gtx.Metric.PxPerDp))
-		u.icon(gtx, rect(0, 0, x, h), icon, 24, u.th.accentText)
-		u.label(gtx, rect(x, pad, w-x-pad, gtx.Dp(20)), headline, u.th.text, head)
-		defer op.Offset(image.Pt(x, pad+gtx.Dp(22))).Push(gtx.Ops).Pop()
-		call.Add(gtx.Ops)
-	})
-	*y += h + gtx.Dp(10)
-	return t.clicked()
 }
 
 // setupNumber draws a numbered instruction.

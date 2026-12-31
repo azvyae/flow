@@ -89,7 +89,10 @@ func wasapiMix(client *wasapiObject) (wasapiFormat, error) {
 	return wasapiParseWave(unsafe.Slice(w, 18)), nil
 }
 
-func wasapiExclusiveLayouts(src Format) []wasapiLayout {
+// wasapiExclusiveLayouts lists what to offer the device, best first.
+// processed samples are rounded with dither anyway, so they may go out in
+// any integer format; hardly any device takes floats.
+func wasapiExclusiveLayouts(src Format, processed bool) []wasapiLayout {
 	var layouts []wasapiLayout
 	add := func(enc Encoding, validBits int) {
 		layouts = append(layouts, wasapiLayout{encoding: enc, validBits: validBits})
@@ -100,6 +103,12 @@ func wasapiExclusiveLayouts(src Format) []wasapiLayout {
 	}
 	if src.Float {
 		add(F32, 32)
+		if processed {
+			add(S32, 32)
+			add(S32, 24)
+			add(S24, 24)
+			add(S16, 16)
+		}
 		return layouts
 	}
 	if src.BitDepth <= 16 {

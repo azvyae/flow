@@ -101,9 +101,6 @@ func describeFormat(f *core.AudioFormat) string {
 }
 
 func describeOutput(p core.SignalPath) string {
-	if viaSpotifyApp(p) {
-		return "Handled by the Spotify app"
-	}
 	out := p.Output
 	if out.SampleRate <= 0 && out.BitDepth <= 0 {
 		return "Unknown format"
@@ -140,6 +137,8 @@ func reasonText(reason string, p core.SignalPath) string {
 		return "The sample rate is converted to one this device accepts."
 	case "volume":
 		return "The volume in Flow is below 100%, so the samples are scaled."
+	case "equalizer":
+		return "The equalizer shapes the sound."
 	case "shared":
 		return "The device is shared with other apps, so the system mixer may change the audio."
 	case "normalization":
@@ -154,13 +153,10 @@ func reasonText(reason string, p core.SignalPath) string {
 			return "The source uses " + codecName(p.Source.Codec) + ", a lossy format that removes some audio detail."
 		}
 		if p.Source != nil && p.Source.Tier == "high" {
-			return "Spotify currently limits Soloist to 160 kbps. For better sound, choose the Spotify app as the player in Spotify Setup."
+			return "Spotify currently sends its player Soloist 160 kbps at most. When Spotify raises that, Flow plays it."
 		}
 		return "The source is a lossy stream. Some audio detail was removed before it reached Flow."
 	default:
-		if viaSpotifyApp(p) {
-			return "Quality and output are chosen in the Spotify app, under Settings > Audio quality. Flow cannot see them."
-		}
 		return "The system does not report how it handles the audio."
 	}
 }
@@ -169,7 +165,7 @@ func reasonStage(reason string) string {
 	switch reason {
 	case "lossy_source":
 		return "source"
-	case "resampled", "volume", "normalization":
+	case "resampled", "volume", "equalizer", "normalization":
 		return "output"
 	default:
 		return "device"

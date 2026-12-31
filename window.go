@@ -55,6 +55,16 @@ func (sh *shell) request(change func(*windowRequests)) {
 	defer sh.mu.Unlock()
 	change(&sh.want)
 	if sh.window != nil {
+		// A compositor asks for no frames from a window that nobody can see, so
+		// what must work there cannot wait for one. Run may only be used
+		// outside the window's own goroutine.
+		w, want := sh.window, sh.want
+		switch {
+		case want.quit || want.close:
+			go w.Perform(system.ActionClose)
+		case want.show:
+			go w.Run(sh.comeForward)
+		}
 		sh.window.Invalidate()
 		// Gio drops Invalidate while it renders a frame, so ask once more.
 		time.AfterFunc(50*time.Millisecond, sh.window.Invalidate)
@@ -63,6 +73,15 @@ func (sh *shell) request(change func(*windowRequests)) {
 	case sh.wake <- struct{}{}:
 	default:
 	}
+}
+
+// comeForward raises a covered window. It runs on the window's thread.
+func (sh *shell) comeForward() {
+	sh.mu.Lock()
+	parent := sh.parent
+	sh.mu.Unlock()
+	parent.Activate(sh.takeToken())
+	parent.DispatchActivation()
 }
 
 func (sh *shell) takeRequests() windowRequests {
@@ -317,8 +336,11 @@ func (sh *shell) runWindow(started time.Time, ready *bool) (windowResult, error)
 			}
 		case *gio.ClosingEvent:
 			native.CloseActivation(false)
+			sh.mu.Lock()
+			quitting = quitting || sh.want.quit
+			sh.mu.Unlock()
 			if !closing {
-				toTray = sh.settings.Get().CloseToTray && sh.tray.Available()
+				toTray = !quitting && sh.settings.Get().CloseToTray && sh.tray.Available()
 				closing = true
 			}
 		case gio.DestroyEvent:

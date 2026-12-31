@@ -19,6 +19,7 @@ var settingsTabs = []struct{ id, name, icon string }{
 	{"general", "General", "gear-six"},
 	{"library", "Library", "folder"},
 	{"playback", "Playback", "speaker-hifi"},
+	{"sound", "Sound", "sliders-horizontal"},
 	{"spotify", "Spotify", "plugs-connected"},
 	{"about", "About", "info"},
 }
@@ -67,6 +68,8 @@ func (u *UI) openSettings(tab string) {
 			u.settingsLibrary(gtx, pane)
 		case "playback":
 			u.box(gtx, pane, u.settingsPlayback)
+		case "sound":
+			u.box(gtx, pane, u.settingsSound)
 		case "spotify":
 			u.box(gtx, pane, u.settingsSpotify)
 		case "about":
@@ -274,7 +277,7 @@ func (u *UI) settingsSpotify(gtx C) {
 	u.label(gtx, rect(0, 0, w-gtx.Dp(112), gtx.Dp(46)), title2, u.th.text, name)
 	u.spotifyMark(gtx, "settings/spotify/mark", rect(w-gtx.Dp(104), 0, gtx.Dp(104), gtx.Dp(46)), spotifyHome)
 	y := gtx.Dp(48)
-	y += u.paragraph(gtx, rect(0, y, w, 0), body, u.th.text2, map[string]string{"app": "The Spotify app plays.", "soloist": "Soloist plays, at up to 160 kbps for now."}[u.spotify.Player], text.Start) + gtx.Dp(10)
+	y += u.paragraph(gtx, rect(0, y, w, 0), body, u.th.text2, "Spotify’s own player, Soloist, plays the music. Spotify currently limits it to 160 kbps.", text.Start) + gtx.Dp(10)
 	if message := spotifyStatusMessage(u.spotify); message != "" {
 		y += u.paragraph(gtx, rect(0, y, w, 0), callout, u.th.caution, message, text.Start) + gtx.Dp(10)
 	}

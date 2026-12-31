@@ -40,7 +40,7 @@ type remoteSeek struct {
 
 // remember keeps the current picture while Soloist plays.
 func (p *PlayerService) remember(d spotify.PlayerDetail, queueChanged bool) {
-	if p.source != core.SourceSpotify || d.StartsItself || !d.Connected || !d.DeviceLoggedIn || p.lost {
+	if p.source != core.SourceSpotify || !d.Connected || !d.DeviceLoggedIn || p.lost {
 		return
 	}
 	s := p.remote.State()

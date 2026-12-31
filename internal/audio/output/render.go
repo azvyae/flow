@@ -34,6 +34,9 @@ func NewRenderer(r *ring.Buffer, src Format, enc Encoding) *Renderer {
 	return rd
 }
 
+// FadeIn makes the gain ramp up from silence over the first block.
+func (rd *Renderer) FadeIn() { rd.primed, rd.current = true, 0 }
+
 // SetGain sets the linear gain, clamped to 0..1. The change is ramped over
 // the next block so that it does not click; a gain set before the first
 // block applies from the first sample.

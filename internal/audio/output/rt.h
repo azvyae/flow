@@ -65,6 +65,12 @@ static inline void flow_rt_init(struct flow_rt *rt) {
 	rt->primed = 0;
 }
 
+// Makes the gain ramp up from silence over the first block.
+static inline void flow_rt_fade_in(struct flow_rt *rt) {
+	rt->current = 0.0;
+	rt->primed = 1;
+}
+
 static inline void flow_rt_set_gain(struct flow_rt *rt, double g) {
 	uint64_t bits;
 	memcpy(&bits, &g, sizeof bits);

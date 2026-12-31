@@ -151,6 +151,16 @@ func (b *Buffer) Flush() {
 	b.waitIdle()
 }
 
+// Skip makes the consumer go on at the absolute frame position pos, which
+// must have been written already. It never goes back.
+func (b *Buffer) Skip(pos int64) {
+	p := min(uint64(pos)*b.channels, b.st.write.Load())
+	if p > b.st.skip.Load() {
+		b.st.skip.Store(p)
+		b.waitIdle()
+	}
+}
+
 // Truncate takes back the frames written at and after the absolute frame
 // position pos, so that the producer can write something else there. It
 // reports false, and changes nothing, when the consumer has already taken

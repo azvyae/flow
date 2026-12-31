@@ -349,6 +349,12 @@ func (b *coreAudio) Open(ctx context.Context, cfg Config) (Stream, error) {
 	if cfg.Format.Float {
 		native.is_float = 1
 	}
+	if cfg.Processed {
+		native.processed = 1
+	}
+	if cfg.FadeIn {
+		native.fade_in = 1
+	}
 	if canHog {
 		openErr, cleanupErr := s.openNative(&native, true)
 		if cleanupErr != nil {
@@ -567,6 +573,10 @@ func (s *coreAudioStream) makeInfo(def C.AudioDeviceID, f *C.struct_ca_facts) In
 		DeviceBits: int(f.physical_bits), DeviceChannels: int(f.physical_channels),
 	}
 	src := s.cfg.Format
+	if bits := s.cfg.SourceBits; bits > 0 && bits <= 24 && info.Encoding == F32 {
+		// Integers the player carries as floats, which hold them exactly.
+		src.Float, src.BitDepth = false, bits
+	}
 	info.Resampled = info.GraphRate > 0 && info.GraphRate != src.SampleRate ||
 		info.DeviceRate > 0 && info.GraphRate > 0 && info.GraphRate != info.DeviceRate
 	if info.Resampled {

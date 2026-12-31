@@ -193,7 +193,7 @@ type SignalPath struct {
 	Source     *AudioFormat `json:"source"`
 	Output     OutputFormat `json:"output"`
 	BitPerfect bool         `json:"bitPerfect"` // samples reach the device unchanged
-	// Reasons it is not bit-perfect, in order: resampled, volume, shared, normalization, bluetooth, lossy_source, unknown.
+	// Reasons it is not bit-perfect, in order: resampled, volume, equalizer, shared, normalization, bluetooth, lossy_source, unknown.
 	Reasons []string     `json:"reasons"`
 	Device  OutputDevice `json:"device"`
 	// Quality is the one-word summary for the badge: hires (lossless above 16/44.1 or 16/48),
@@ -283,10 +283,6 @@ type SpotifyUser struct {
 type SpotifyStatus struct {
 	Configured       bool         `json:"configured"` // a client ID is saved
 	ClientID         string       `json:"clientId"`
-	Player           string       `json:"player"`       // "app" or "soloist", the one in effect
-	AppFound         bool         `json:"appFound"`     // the Spotify app is installed
-	AppRunning       bool         `json:"appRunning"`   // and running
-	NeedsConsent     bool         `json:"needsConsent"` // sign in again: Flow needs a permission it did not ask for before
 	SoloistPath      string       `json:"soloistPath"`
 	SoloistFound     bool         `json:"soloistFound"`
 	SoloistVersion   string       `json:"soloistVersion"`
@@ -313,10 +309,28 @@ type Settings struct {
 	Normalization  bool   `json:"normalization"`  // Spotify loudness normalization (off = untouched samples)
 	ResumeOnStart  bool   `json:"resumeOnStart"`
 	CloseToTray    bool   `json:"closeToTray"` // closing the window keeps Flow playing in the tray
-	// SpotifyPlayer says who plays Spotify: "app" (the Spotify app, best sound and
-	// downloads), "soloist" (light, high quality) or "" (not chosen yet: Soloist
-	// when one is set up, else the app).
-	SpotifyPlayer string `json:"spotifyPlayer"`
+	// Equalizer shapes the sound of local music, and on Linux of Spotify too.
+	Equalizer Equalizer `json:"equalizer"`
+	// CrossfadeSeconds overlaps the end of one local track with the start of the
+	// next, 0 (off) to MaxCrossfade. Spotify forbids other apps to mix its tracks.
+	CrossfadeSeconds int `json:"crossfadeSeconds"`
+}
+
+// MaxCrossfade is the longest crossfade in seconds.
+const MaxCrossfade = 12
+
+// EqualizerBands are the centre frequencies of the equalizer in Hz.
+var EqualizerBands = [6]float64{60, 150, 400, 1000, 2400, 15000}
+
+// MaxEqualizerGain is the most a band can be raised or lowered, in dB.
+const MaxEqualizerGain = 12
+
+// Equalizer is the user's equalizer. Preset names one of the presets in
+// internal/audio/eq, or is "" for the user's own Gains.
+type Equalizer struct {
+	On     bool       `json:"on"`
+	Preset string     `json:"preset"`
+	Gains  [6]float64 `json:"gains"` // dB per band, always filled in, also for a preset
 }
 
 type AppInfo struct {

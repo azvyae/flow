@@ -68,6 +68,9 @@ func TestSettingsOutputAndSpotifyPictures(t *testing.T) {
 		Output: core.OutputFormat{SampleRate: 48000, BitDepth: 24, Channels: 2},
 		Device: s.u.devices[0], Quality: "hires", Reasons: []string{"resampled", "shared"},
 	}
+	s.u.settings.Equalizer = core.Equalizer{On: true, Gains: [6]float64{5.5, 4, 0, -2.5, 1, 3}}
+	s.u.settings.CrossfadeSeconds = 5
+	s.u.b.Info.OS = "linux"
 	s.u.spotify = core.SpotifyStatus{Configured: true, ClientID: "7fe5c4df0ed14609a8848fcbeae405bbc", SoloistPath: "/opt/soloist/spotify-soloist", SoloistFound: true, DeviceName: "Flow", SoloistExpiresAt: time.Now().AddDate(0, 1, 0).UnixMilli()}
 	for _, setting := range []struct {
 		suffix string
@@ -89,7 +92,7 @@ func TestSettingsOutputAndSpotifyPictures(t *testing.T) {
 		s.u.spotify.LoggedIn = false
 		s.u.goTo("albums", "")
 		s.u.state.SignalPath = testPath
-		for _, tab := range []string{"general", "library", "playback", "spotify", "about"} {
+		for _, tab := range []string{"general", "library", "playback", "sound", "spotify", "about"} {
 			s.u.openSettings(tab)
 			s.frame()
 			s.picture("settings-" + tab + "-" + setting.suffix)

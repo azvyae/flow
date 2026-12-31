@@ -25,12 +25,17 @@ type Options struct {
 	// Exclusive asks for sole access to the device. See SetExclusive.
 	Exclusive bool
 	// Buffer is how much decoded audio is kept ahead of the device. Zero
-	// means half a second.
+	// means half a second, and half of that with an equalizer or crossfade.
 	Buffer time.Duration
+	// Equalizer is the equalizer to start with. See SetEqualizer.
+	Equalizer core.Equalizer
+	// Crossfade is how long tracks overlap, 0 for not at all. See
+	// SetCrossfade.
+	Crossfade time.Duration
 	// Next, when set, is asked for the file to play after the one the
 	// player just started to decode; "" means none. It runs on the player's
 	// own goroutine: it must return quickly and must not call the Player.
-	// SetNext overrides its answer.
+	// SetNext overrides its answer, and like there tracks may crossfade.
 	Next func() string
 	// Logger receives debug messages. Nil discards them.
 	Logger *slog.Logger
@@ -63,6 +68,8 @@ type Player struct {
 	exclusive bool
 	volume    float64
 	muted     bool
+	equalizer core.Equalizer
+	crossfade time.Duration
 
 	stream   output.Stream
 	format   output.Format // of the open stream
@@ -72,6 +79,10 @@ type Player struct {
 	asked    bool      // Options.Next was asked for the track after cur
 	segs     []segment // tracks that are in the ring, oldest first; the last one belongs to cur
 	scratch  []int32
+	dsp      *processor  // set while the open stream carries processed floats
+	mix      *mix        // the overlap being decoded right now
+	fadeIn   bool        // the next stream rises from silence
+	revert   *time.Timer // goes back to the untouched path
 
 	ended      bool      // the last sample of the last track is in the ring
 	drainedAt  time.Time // when the device took the last sample (zero = not yet)
@@ -88,6 +99,8 @@ type source struct {
 	af     core.AudioFormat
 	format output.Format
 	frames int64
+
+	seamless bool // never crossfaded into
 }
 
 func (s *source) duration() time.Duration {
@@ -105,6 +118,7 @@ type segment struct {
 	ringEnd    int64 // ring frame position after the last frame, -1 while decoding
 	gapless    bool  // follows the previous segment without a break
 	started    bool  // EventTrackStarted was sent
+	fade       int64 // frames at the start that overlap the previous track
 }
 
 // framesToDuration rounds up to the next nanosecond, so that
@@ -155,9 +169,13 @@ func NewPlayer(opts Options) (*Player, error) {
 		device:    opts.Device,
 		exclusive: opts.Exclusive,
 		volume:    1,
+		equalizer: opts.Equalizer,
+		crossfade: clampCrossfade(opts.Crossfade),
 		timer:     time.NewTimer(time.Hour),
+		revert:    time.NewTimer(time.Hour),
 	}
 	p.timer.Stop()
+	p.revert.Stop()
 	go p.run()
 	return p, nil
 }
@@ -204,12 +222,18 @@ func (p *Player) Load(path string, at time.Duration) error {
 
 // SetNext names the file to play after the current track. When its sample
 // rate, bit depth and channel count equal the current track's, the change
-// is gapless. An empty path means nothing follows. SetNext may be called at
+// is gapless, or a crossfade when one is set. An empty path means nothing follows. SetNext may be called at
 // any time, also while the last samples of the current track are already
 // buffered: as long as the next track has not started to play, it is
 // replaced.
 func (p *Player) SetNext(path string) error {
-	return p.do(func() error { return p.setNext(path) })
+	return p.do(func() error { return p.setNext(path, false) })
+}
+
+// SetNextSeamless is SetNext for a track that belongs directly behind the
+// current one, such as the next one of the same album: it never crossfades.
+func (p *Player) SetNextSeamless(path string) error {
+	return p.do(func() error { return p.setNext(path, true) })
 }
 
 // Pause stops the sound and keeps the position.
@@ -340,6 +364,7 @@ func (p *Player) run() {
 		p.closeStream()
 		p.dropSources()
 		p.timer.Stop()
+		p.revert.Stop()
 	}()
 	for {
 		var need <-chan struct{}
@@ -351,6 +376,8 @@ func (p *Player) run() {
 		case fn := <-p.cmds:
 			fn()
 		case <-p.timer.C:
+		case <-p.revert.C:
+			p.unprocess()
 		case <-need:
 		case ev, ok := <-evs:
 			if ok {
@@ -431,7 +458,7 @@ func openSource(path string) (*source, error) {
 
 // inUse reports whether a source is still wanted.
 func (p *Player) inUse(s *source) bool {
-	if s == p.cur {
+	if s == p.cur || (p.mix != nil && s == p.mix.out) {
 		return true
 	}
 	for _, u := range p.upcoming {
@@ -458,7 +485,10 @@ func (p *Player) dropSources() {
 	for i := range p.segs {
 		old = append(old, p.segs[i].src)
 	}
-	p.cur, p.upcoming, p.segs = nil, nil, nil
+	if p.mix != nil {
+		old = append(old, p.mix.out)
+	}
+	p.cur, p.upcoming, p.segs, p.mix = nil, nil, nil, nil
 	seen := map[*source]bool{}
 	for _, s := range old {
 		if s != nil && !seen[s] {
@@ -471,21 +501,40 @@ func (p *Player) dropSources() {
 func (p *Player) closeStream() {
 	if p.stream != nil {
 		p.stream.Close()
-		p.stream, p.rb = nil, nil
+		p.stream, p.rb, p.dsp = nil, nil, nil
 	}
 }
 
-// openStream opens the device for a format and leaves the stream stopped.
-func (p *Player) openStream(f output.Format, name string) error {
+// flush drops what is in the ring: other audio follows.
+func (p *Player) flush() {
+	p.rb.Flush()
+	p.rb.SetFinal(false)
+	if p.dsp != nil {
+		p.dsp.reset()
+	}
+}
+
+// openStream opens the device for a track and leaves the stream stopped.
+func (p *Player) openStream(src *source) error {
+	f, bits := src.format, src.carriedBits()
+	processed := p.processing()
+	if processed {
+		f.Float, f.BitDepth = true, 32
+	}
 	frames := 0
 	if p.opts.Buffer > 0 {
 		frames = int(durationToFrames(p.opts.Buffer, f.SampleRate))
+	} else if processed {
+		// Moving a band processes what is buffered again: keep less.
+		frames = f.SampleRate / 4
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	st, err := p.backend.Open(ctx, output.Config{
-		DeviceID: p.device, Exclusive: p.exclusive, Format: f, BufferFrames: frames, MediaName: name,
+		DeviceID: p.device, Exclusive: p.exclusive, Format: f, BufferFrames: frames, MediaName: src.path,
+		Processed: processed, SourceBits: bits, FadeIn: p.fadeIn,
 	})
+	p.fadeIn = false
 	if err != nil {
 		return err
 	}
@@ -495,6 +544,9 @@ func (p *Player) openStream(f output.Format, name string) error {
 		p.scratch = make([]int32, need)
 	}
 	st.SetGain(p.gain())
+	if processed {
+		p.dsp = newProcessor(p.rb, f.SampleRate, f.Channels, bits, p.gains())
+	}
 	return nil
 }
 
@@ -516,12 +568,12 @@ func (p *Player) load(path string, at time.Duration, start bool) error {
 	}
 	// The stream is kept when it already has the right format: the new
 	// track then starts without the device being reopened.
-	keep := p.stream != nil && start && p.format.Compatible(src.format)
+	keep := p.stream != nil && start && p.fits(src) && (p.dsp != nil) == p.processing() &&
+		(p.dsp == nil || p.dsp.bits == src.carriedBits())
 	if p.stream != nil {
 		p.stream.Stop()
 		if keep {
-			p.rb.Flush()
-			p.rb.SetFinal(false)
+			p.flush()
 		} else {
 			p.closeStream()
 		}
@@ -548,7 +600,7 @@ func (p *Player) load(path string, at time.Duration, start bool) error {
 // must be positioned at frame, and starts the device.
 func (p *Player) startStream(frame int64, gapless bool) error {
 	if p.stream == nil {
-		if err := p.openStream(p.cur.format, p.cur.path); err != nil {
+		if err := p.openStream(p.cur); err != nil {
 			return err
 		}
 	}
@@ -639,7 +691,10 @@ func (p *Player) rewind(frame int64) error {
 		p.upcoming = append(later, p.upcoming...)
 	}
 	dropped := p.segs
-	p.segs, p.cur = nil, heard
+	if p.mix != nil {
+		dropped = append(dropped, segment{src: p.mix.out})
+	}
+	p.segs, p.cur, p.mix = nil, heard, nil
 	for i := range dropped {
 		p.release(dropped[i].src)
 	}
@@ -651,8 +706,7 @@ func (p *Player) rewind(frame int64) error {
 	}
 	p.ended, p.drainedAt = false, time.Time{}
 	if p.rb != nil {
-		p.rb.Flush()
-		p.rb.SetFinal(false)
+		p.flush()
 	}
 	p.resumeAt = frame
 	return nil
@@ -680,13 +734,14 @@ func (p *Player) seek(to time.Duration) error {
 	return nil
 }
 
-func (p *Player) setNext(path string) error {
+func (p *Player) setNext(path string, seamless bool) error {
 	var src *source
 	if path != "" {
 		var err error
 		if src, err = openSource(path); err != nil {
 			return err
 		}
+		src.seamless = seamless
 	}
 	old := p.upcoming
 	p.upcoming = nil
@@ -700,11 +755,19 @@ func (p *Player) setNext(path string) error {
 	// Tracks whose first samples are already in the ring behind the one
 	// being heard are taken back out, from the earliest boundary the device
 	// has not reached yet.
-	cut := false
+	cut, whole := false, true
 	for i := 1; i < len(p.segs) && !cut; i++ {
 		if p.rb.Truncate(p.segs[i].ringStart) {
 			gone := p.segs[i:]
 			p.segs, p.cur = p.segs[:i:i], p.segs[i-1].src
+			if p.dsp != nil {
+				p.dsp.restore(gone[0].ringStart)
+			}
+			if gone[0].fade > 0 {
+				// It overlapped the end of the track before, which is decoded
+				// once more, now without it.
+				whole = !p.continueDecoding()
+			}
 			for j := range gone {
 				p.release(gone[j].src)
 			}
@@ -715,7 +778,9 @@ func (p *Player) setNext(path string) error {
 		// The track being decoded is complete in the ring: decide again what
 		// follows it.
 		p.ended, p.drainedAt = false, time.Time{}
-		p.advance()
+		if whole {
+			p.advance()
+		}
 		p.fill()
 		if p.stream != nil {
 			p.stream.Wake()
@@ -750,7 +815,7 @@ func (p *Player) advance() {
 		p.segs[n-1].ringEnd = p.rb.WritePos()
 	}
 	p.preload()
-	if len(p.upcoming) > 0 && p.format.Compatible(p.upcoming[0].format) {
+	if len(p.upcoming) > 0 && p.fits(p.upcoming[0]) {
 		p.cur, p.upcoming, p.asked = p.upcoming[0], p.upcoming[1:], false
 		p.segs = append(p.segs, segment{src: p.cur, ringStart: p.rb.WritePos(), ringEnd: -1, gapless: true})
 		p.rb.SetFinal(false)
@@ -763,6 +828,10 @@ func (p *Player) advance() {
 // fill decodes into the ring until it is full or the audio ends.
 func (p *Player) fill() {
 	if p.stream == nil || p.cur == nil {
+		return
+	}
+	if p.dsp != nil {
+		p.fillProcessed()
 		return
 	}
 	ch := p.format.Channels
@@ -813,7 +882,7 @@ func (p *Player) pump() {
 		p.underruns = u
 		p.emitPosition("underrun")
 	}
-	p.boundaries()
+	p.boundaries(p.played())
 	p.fill()
 	p.stream.Wake()
 	if p.ended && p.rb.Buffered() == 0 {
@@ -832,9 +901,8 @@ func (p *Player) pump() {
 }
 
 // boundaries sends the track-started and track-finished events for the
-// tracks the device has moved into or past.
-func (p *Player) boundaries() {
-	heard := p.played()
+// tracks that lie before the ring position heard.
+func (p *Player) boundaries(heard int64) {
 	for len(p.segs) > 0 {
 		s := &p.segs[0]
 		if !s.started {
@@ -897,7 +965,7 @@ func (p *Player) finish() {
 		p.setState(core.StatusStopped)
 		return
 	}
-	p.boundaries()
+	p.boundaries(p.played())
 	p.schedule()
 }
 
@@ -1052,7 +1120,7 @@ func (p *Player) details() Details {
 	d.GraphRate, d.DeviceRate, d.DeviceBits, d.DeviceChannels = info.GraphRate, info.DeviceRate, info.DeviceBits, info.DeviceChannels
 	d.Exclusive, d.ExclusiveDenied, d.Resampled = info.Exclusive, info.ExclusiveDenied, info.Resampled
 	d.Dither = info.Encoding != output.F32 &&
-		((d.Gain < 1 && d.Gain > 0) || !output.Lossless(d.Source, info.Encoding))
+		((d.Gain < 1 && d.Gain > 0) || !p.exact(d.Source, info.Encoding))
 	d.Underruns = p.rb.Underruns()
 	d.Notes = append([]string(nil), info.Notes...)
 	return d
@@ -1108,14 +1176,15 @@ func (p *Player) signalPath() core.SignalPath {
 	}
 	add("resampled", info.Resampled || has("resampled"))
 	add("volume", p.gain() != 1 || has("volume"))
+	add("equalizer", p.dsp != nil && p.gains() != [6]float64{})
 	add("shared", has("shared"))
 	add("bluetooth", has("bluetooth"))
 	add("lossy_source", !af.Lossless)
 	// "unknown" covers what the contract has no word for: a device that
 	// cannot be inspected, no open stream, or an encoding that cannot hold
-	// the source bits.
-	add("unknown", has("unknown") || p.stream == nil ||
-		(af.Lossless && p.stream != nil && !output.Lossless(heard.format, info.Encoding)))
+	// the source bits. While two tracks overlap it stands for that.
+	add("unknown", has("unknown") || p.stream == nil || p.overlapping() ||
+		(af.Lossless && p.stream != nil && !p.exact(heard.format, info.Encoding)))
 	sp.BitPerfect = len(sp.Reasons) == 0
 	return sp
 }

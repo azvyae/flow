@@ -401,22 +401,12 @@ func (c *Client) StartPlayback(ctx context.Context, req PlaybackRequest) error {
 	if err != nil {
 		return fmt.Errorf("spotify: encode playback request: %w", err)
 	}
-	var q url.Values
-	if req.DeviceID != "" {
-		q = url.Values{"device_id": {req.DeviceID}}
-	}
-	return c.playerCommand(ctx, http.MethodPut, "/play", q, b)
-}
-
-// playerCommand sends one command to a /me/player endpoint and names the
-// answers Spotify documents for them. It is never repeated automatically.
-func (c *Client) playerCommand(ctx context.Context, method, action string, q url.Values, body []byte) error {
-	path := "/me/player" + action
+	const path = "/me/player/play"
 	rawURL := c.base + path
-	if len(q) > 0 {
-		rawURL += "?" + q.Encode()
+	if req.DeviceID != "" {
+		rawURL += "?" + url.Values{"device_id": {req.DeviceID}}.Encode()
 	}
-	resp, err := c.request(ctx, method, rawURL, body, "")
+	resp, err := c.request(ctx, http.MethodPut, rawURL, b, "")
 	if err != nil {
 		return err
 	}
@@ -437,38 +427,4 @@ func (c *Client) playerCommand(ctx context.Context, method, action string, q url
 		return fmt.Errorf("%w: %w", ErrNoActiveDevice, ae)
 	}
 	return ae
-}
-
-// playback reads what is playing on the account. It returns nil when nothing
-// is ("204 Playback not available or active").
-func (c *Client) playback(ctx context.Context) (*apiPlayback, error) {
-	resp, err := c.request(ctx, http.MethodGet, c.base+"/me/player?additional_types=track%2Cepisode", nil, "")
-	if err != nil {
-		return nil, err
-	}
-	switch resp.status {
-	case http.StatusNoContent:
-		return nil, nil
-	case http.StatusOK:
-		out := new(apiPlayback)
-		if err := json.Unmarshal(resp.body, out); err != nil {
-			return nil, fmt.Errorf("spotify: web api /me/player: cannot read the answer: %w", err)
-		}
-		return out, nil
-	}
-	return nil, decodeAPIError(resp.status, "/me/player", resp.body)
-}
-
-// devices lists the account's Spotify Connect devices.
-func (c *Client) devices(ctx context.Context) ([]apiDevice, error) {
-	v, err := getJSON[apiDevices](ctx, c, "/me/player/devices", nil, 0)
-	if err != nil {
-		return nil, err
-	}
-	return v.Devices, nil
-}
-
-// playQueue reads the account's current queue.
-func (c *Client) playQueue(ctx context.Context) (*apiQueue, error) {
-	return getJSON[apiQueue](ctx, c, "/me/player/queue", nil, 0)
 }

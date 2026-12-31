@@ -74,13 +74,13 @@ func (u *UI) spotifyMark(gtx C, id string, r image.Rectangle, url string) {
 }
 
 type spotifySetupState struct {
-	client, apiKey           widget.Editor
-	tried                    string // client ID last handed on
-	height                   int
-	busy, feedback, failure  string
-	cancelled                bool
-	another, rekey, choosing bool // the user wants to change the client ID, the key or the player
-	looked                   time.Time
+	client, apiKey          widget.Editor
+	tried                   string // client ID last handed on
+	height                  int
+	busy, feedback, failure string
+	cancelled               bool
+	another, rekey          bool // the user wants to change the client ID or the key
+	looked                  time.Time
 }
 
 func spotifyAccount(s core.SpotifyStatus) string {

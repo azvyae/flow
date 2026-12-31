@@ -31,15 +31,9 @@ flowchart LR
 - **The Web API** gives Flow the lists to show: search, saved albums, Liked Songs, playlists, album and artist pages.
 - Flow ships **no client ID, no client secret, no Soloist binary and no Soloist API key**, and downloads none of them. Each user brings their own.
 
-- **Who plays** is the user's choice (`core.Settings.SpotifyPlayer`): Soloist, or the user's own installed Spotify app, which Flow then controls like a remote ([section 3.6](#36-the-spotify-app-as-the-player)). Undecided means Soloist when one is set up, else the Spotify app.
-
-### Why two players
-
-Since December 2026 Spotify's servers send Soloist Ogg Vorbis at **160 kbps** only, whatever the account and the quality setting: <https://github.com/spotify/soloist/issues/3>. Users report it there for Linux, macOS and Windows, with the Spotify app on the same computer and account getting 320 kbps or lossless, and it was reproduced for Flow with Soloist 2.1.1.26 on a Premium account. Editing Soloist's settings file does not help and Flow does not do it. Flow keeps showing the tier Soloist reports. The Spotify app is the way to Spotify's better qualities and to downloads until Spotify changes this.
+Since December 2026 Spotify's servers send Soloist Ogg Vorbis at **160 kbps** only, whatever the account and the quality setting: <https://github.com/spotify/soloist/issues/3>. Users report it there for Linux, macOS and Windows, with the Spotify app on the same computer and account getting 320 kbps or lossless, and it was reproduced for Flow with Soloist 2.1.1.26 on a Premium account. Editing Soloist's settings file does not help and Flow does not do it. Flow keeps showing the tier Soloist reports. Its `audio.equalizer*` and `audio.crossfade*` keys do not work from outside either (measured 2026-12-31, see PLAN-0.4.md).
 
 ## 2. What the user has to do
-
-With the Spotify app as the player only steps 1, 2, 3 and 8 apply, plus: install the Spotify app and sign in there with the same account (`appFound`). Sound quality and downloads are chosen in the Spotify app.
 
 The interface can show these steps as they are. The right column says which field of `core.SpotifyStatus` tells that a step is done.
 
@@ -291,59 +285,26 @@ What reduces it (the documentation offers only the first):
 
 What remains: on a shared computer, or with a hostile page open, someone else can control playback and see what is playing. The interface should say this once where Spotify is set up. A loud surprise is the worst case; a user who plays through an amplifier without its own volume limit should know.
 
-### 3.6 The Spotify app as the player
-
-`AppPlayer` (`appplayer.go`) has the same methods as `Player`. `SpotifySwitch` in `internal/app` passes calls to the one in effect. A change takes effect at once: the old player is paused first, and Soloist is stopped (it does not run in this mode).
-
-```mermaid
-flowchart LR
-  SW["SpotifySwitch (internal/app)"] -- "soloist" --> PLY["Player, Soloist"]
-  SW -- "app" --> APP["AppPlayer"]
-  APP -- "Linux: MPRIS on the session bus" --> SPA["The user's Spotify app"]
-  APP -- "all systems: Web API player endpoints with this computer's device_id" --> WEB["api.spotify.com"]
-  WEB -- "Spotify Connect" --> SPA
-```
-
-| What | Linux | Windows, macOS |
-|---|---|---|
-| State | MPRIS signals `PropertiesChanged` and `Seeked`; `Position` is read once when the track or the status changes and once a second after a new track. No polling, no Web API. | `GET /me/player` |
-| Is it running | `NameOwnerChanged` for `org.mpris.MediaPlayer2.spotify` (the same for snap, deb and flatpak) | process list, only when something is asked or commanded |
-| Pause, resume, next, previous, seek, volume, shuffle, repeat | MPRIS | Web API |
-| Start a track, album, playlist or artist | Web API until Premium is confirmed (4.3), then MPRIS `OpenUri` | Web API |
-| Start at a chosen track, a list, Liked Songs; add to queue; read the queue | Web API | Web API |
-| Without internet | `OpenUri` with the chosen track (or the album or playlist when none was chosen), so downloaded music plays. The rest of a list is lost: MPRIS has no way to pass it. | Not possible |
-
-**Reads.** The Web API sends no events. `GET /me/player` is read only while Flow shows Spotify as its source: 0.5 s and 2 s after a command, 0.7 s after the expected end of the track, otherwise every 5 s while playing and every 30 s while paused, and 30 s after an error. A 429 silences it for `Retry-After`, if that is longer. One more read, at most every 30 s, happens when the user starts local music while the Spotify app runs, to pause it if it plays. `GET /me/player/queue` is read once per track while Spotify is the source, a second after the track changed. It also brings the explicit mark and the album and artist IDs, which MPRIS does not have.
-
-**Which device.** `GET /me/player/devices`: type `Computer`, not restricted, not a web player, with this computer's name (letters and digits compared). When no name matches, a computer that is alone in the list is taken, but not in the first seconds after Flow started the app. The ID is kept until the app is closed or a command answers 404, which is retried once with a fresh ID.
-
-**Starting it.** Only when something should play; Flow never quits it. Linux: the `Exec` line of the app's desktop entry (`spotify.desktop`, `spotify_spotify.desktop`, `com.spotify.Client.desktop`), else the `spotify` command, without an activation token, so the window does not take the focus. Windows: `%APPDATA%\Spotify\Spotify.exe` or the Store app's alias with `--minimized`, else the `spotify:` link. macOS: `open -g -j -b com.spotify.client`. Flow then waits up to 25 s for the app and for its entry in the device list. When Flow quits, music that Flow started is paused; music the user started in the Spotify app goes on.
-
-**Never two at once.** Starting local music pauses the app first. Pressing play in the Spotify app stops local music in Flow, on Linux at once. On Windows and macOS Flow does not notice that while its own source is local, because it does not poll then.
-
-**Quality.** The app tells nobody what it streams. The source is shown as codec `spotify` with an empty tier, reason `unknown`, no quality word and never as bit-perfect or lossless.
-
-### 3.7 When Soloist stops by itself
+### 3.6 When Soloist stops by itself
 
 If Soloist stops while it plays and is back within 12 s, Flow continues the same track at the same place: an album or playlist in its context, anything else as a list of the queue. If it stops again within 30 s Flow gives up and says so. The message goes away when Soloist is back or anything plays. What was playing is held in memory for that time only.
+
+A start is asked for up to three more times when Spotify answers "no active device" or with a gateway error, because its servers may lag behind a change of device; before each try Flow looks whether the music already plays.
 
 ## 4. Web API
 
 ### 4.1 Calls and scopes
 
-Flow asks for four scopes, each for a reason, and for a fifth only when the Spotify app is the player:
+Flow asks for four scopes, each for a reason:
 
 | Scope | Why |
 |---|---|
 | `user-library-read` | saved albums and Liked Songs |
 | `playlist-read-private` | the user's playlists and their items |
 | `playlist-read-collaborative` | "Include collaborative playlists when requesting a user's playlists" |
-| `user-modify-playback-state` | start playback at a chosen track on the Soloist device, which the socket cannot do, and with it the only documented Premium check (4.3); control the Spotify app |
-| `user-read-playback-state` | **only in app mode:** find this computer in the device list, read what plays (Windows, macOS) and the queue |
+| `user-modify-playback-state` | start playback at a chosen track on the Soloist device, which the socket cannot do, and with it the only documented Premium check (4.3) |
 
-A sign-in from before app mode was chosen lacks the fifth scope. Flow sees that in the scope stored with the token and sets `needsConsent`; the user signs in once more. Soloist mode never needs it.
-
-Not requested: `user-read-private` and `user-read-email` ("Personal apps never receive this data"), anything that modifies the library or playlists, listening history (`user-top-read`, `user-read-recently-played`), `streaming`.
+Not requested: `user-read-private` and `user-read-email` ("Personal apps never receive this data"), anything that modifies the library or playlists, listening history (`user-top-read`, `user-read-recently-played`), `user-read-playback-state`, `streaming`.
 
 | Flow call | Request | Scope | Limit on the Personal tier |
 |---|---|---|---|
@@ -356,24 +317,6 @@ Not requested: `user-read-private` and `user-read-email` ("Personal apps never r
 | `Client.Album` | `GET /v1/albums/{id}`, then `GET /v1/albums/{id}/tracks?limit=&offset=` | none | `limit` at most 50 |
 | `Client.Artist` | `GET /v1/artists/{id}`, then `GET /v1/artists/{id}/albums?include_groups=album,single&limit=&offset=` | none | `limit` at most 10 (default 5) |
 | `Client.StartPlayback` | `PUT /v1/me/player/play` with `{"context_uri", "offset": {"uri"}}` or `{"uris": [...]}` | `user-modify-playback-state` | "This API only works for users who have Spotify Premium." |
-
-Player endpoints used in app mode, all with `device_id` except the reads. All commands are documented as Premium only, answer 204, and "the order of execution is not guaranteed", so Flow sends one after the other:
-
-| Request | Parameters | Scope |
-|---|---|---|
-| `GET /v1/me/player` | `additional_types=track,episode`; 204 when nothing is active | `user-read-playback-state` |
-| `GET /v1/me/player/devices` | | `user-read-playback-state` |
-| `GET /v1/me/player/queue` | | `user-read-playback-state` |
-| `PUT /v1/me/player/play` | body as above, or none to resume | `user-modify-playback-state` |
-| `PUT /v1/me/player/pause` | | `user-modify-playback-state` |
-| `POST /v1/me/player/next`, `/previous` | past 3 s "previous" becomes a seek to 0, as in Spotify's apps | `user-modify-playback-state` |
-| `PUT /v1/me/player/seek` | `position_ms` | `user-modify-playback-state` |
-| `PUT /v1/me/player/volume` | `volume_percent`; at most one request per 0.3 s, the latest value wins | `user-modify-playback-state` |
-| `PUT /v1/me/player/shuffle` | `state=true` or `false` | `user-modify-playback-state` |
-| `PUT /v1/me/player/repeat` | `state=off`, `context` or `track` | `user-modify-playback-state` |
-| `POST /v1/me/player/queue` | `uri` | `user-modify-playback-state` |
-
-The December 2026 changelog changes none of these endpoints.
 
 What the Personal tier does **not** have (removed February 2026 and not restored in December 2026): an artist's top tracks, new releases, browse categories, other users' profiles and playlists, the `product` of the current user, `popularity`, artist `genres` and `followers`. That is why Flow's artist page shows albums only and why `Artist.trackCount` is 0.
 
@@ -436,7 +379,7 @@ Section numbers are those of the documents read on 31 December 2026. "UI" marks 
 
 | Section | Rule | How Flow complies |
 |---|---|---|
-| I.1.1 | Be transparent; request only the data needed | Four scopes, a fifth only in app mode, each explained in 4.1. No email, no profile data, no listening history. **UI/README:** say what Flow reads and that it stays on the computer. |
+| I.1.1 | Be transparent; request only the data needed | Four scopes, each explained in 4.1. No email, no profile data, no listening history. **UI/README:** say what Flow reads and that it stays on the computer. |
 | I.1.2 | An easy way to disconnect; delete the user's data within five days | `Service.Logout` deletes the token and all in-memory data at once. **UI:** a Disconnect button with the two notes from section 2. |
 | I.1.4 | Protect data | Token in the OS keychain; nothing else stored; no server. |
 | II.1 | No implied endorsement | **UI/README:** never "official", "by Spotify" or "partner". |
@@ -455,7 +398,7 @@ Section numbers are those of the documents read on 31 December 2026. "UI" marks 
 | III.11 | Do not "mimic, or replicate or attempt to replace a core user experience of Spotify"; add independent value | **Grey area 1.** |
 | III.13 | Do not analyse Spotify content or build listening metrics or profiles | No history, no statistics, no play counts, no matching of local files against Spotify. |
 | III.14 | No scraping, no AI training | Only documented endpoints, only on the user's actions. |
-| IV.1 | Streaming only for Premium | 4.3. In app mode Spotify's own app does the streaming; Flow still refuses to control it for an account known not to be Premium. |
+| IV.1 | Streaming only for Premium | 4.3. |
 | IV.2 | No commercial use of a streaming app | **README/UI:** no price, ads, sponsorship or donation prompts. |
 | VI.1, VI.2 | Follow the Branding Guidelines; the name must not begin with "Spot" or sound like Spotify | "Flow". **UI:** step 2 tells the user not to put "Spotify" in their app name. |
 | VI.4 | Must be "visually distinguishable from the Spotify Service"; no Spotify typeface | **UI:** system font only; no Spotify layout or colour scheme. |
@@ -467,10 +410,10 @@ Section numbers are those of the documents read on 31 December 2026. "UI" marks 
 | Section | Rule | How Flow complies |
 |---|---|---|
 | III.1.1 | Licence: "for private personal use by you or your end users", on Approved Devices (computers, phones and similar) | Desktop only, personal use. |
-| IV.2.1.2 | Do not modify, reverse-engineer or decompile the Spotify Platform. "You may adjust the size of metadata or cover art as necessary" | Soloist and the Spotify app run as Spotify ships them. Flow speaks to them only through documented interfaces (WebSocket API, Web API, and MPRIS, the desktop's public media player interface) and changes none of their files. Artwork may be scaled, nothing else. |
+| IV.2.1.2 | Do not modify, reverse-engineer or decompile the Spotify Platform. "You may adjust the size of metadata or cover art as necessary" | Soloist is run as Spotify ships it and spoken to only through its documented interface. Artwork may be scaled, nothing else. |
 | IV.2.1.3 | Do not distribute the Spotify Platform | Flow neither bundles nor downloads Soloist ("Do not redistribute Spotify Soloist archives or binaries directly. Link users to the official Downloads and updates page instead."). It links to that page, and unpacks the archive the user downloaded there. |
 | IV.2.2.3 | No stream ripping, no permanent copies | Flow has no access to audio. |
-| IV.2.4.2 | No "excessive service calls" | Requests only on user actions, session cache, conditional requests, no pre-loading. The one thing read repeatedly is the playback state in app mode on Windows and macOS, at the slow pace of 3.6 and only while Spotify is Flow's source. |
+| IV.2.4.2 | No "excessive service calls" | Requests only on user actions, session cache, conditional requests, no polling, no pre-loading. |
 | IV.2.4.3 | Credentials only through Spotify's own means | Sign-in happens on Spotify's page in the system browser; Flow never sees a password. The device session is made by the Spotify app. |
 | IV.2.5 | No transfer of Spotify content to third parties | None; no telemetry. |
 | IV.2.7.3 | No confusion about being an official product | See VI.4 above. |
@@ -589,7 +532,7 @@ Accessibility guidelines also exist at <https://developer.spotify.com/personal/d
 | Unused access | Spotify "may suspend or end ... individual permissions that your SDA has not used or accessed within a 90-day period" | Developer Terms IX.8.5 |
 | Flow: Soloist command timeout | 5 s, `seek` 10 s | this package |
 | Flow: restart back-off | 1, 2, 4, 8, 16, 30 s; gives up after 6 in a row | this package |
-| Flow: Web API timeout | 15 s per request; 6 s for a start on Linux in app mode, then MPRIS | this package |
+| Flow: Web API timeout | 15 s per request | this package |
 | Flow: sign-in window | 5 minutes, then the callback server closes | this package |
 
 Known problems reported by users on Soloist's issue tracker that the interface may meet (not documentation): queue entries can arrive without names and be completed by a later event (issue 38); Soloist wakes up about 100 times per second even when idle (issue 56), which is outside Flow's "no wake-ups" budget because it is not Flow's process.
@@ -638,14 +581,3 @@ for ev := range svc.Player().Events() { ... }      // then svc.Player().State() 
 ```
 
 Errors to branch on with `errors.Is`: `ErrNotConfigured`, `ErrNotLoggedIn`, `ErrReauthRequired`, `ErrInvalidClient`, `ErrNotAllowlisted`, `ErrPremiumRequired`, `ErrPlaybackRefused`, `ErrNoActiveDevice`, `ErrSoloistNotFound`, `ErrSoloistInvalid`, `ErrSoloistExpired`, `ErrSoloistNotRunning`, `ErrDeviceNotLoggedIn`, `ErrCommandTimeout`, `ErrInvalidURI`, `ErrUnsupported`, `ErrLoginCancelled`, `ErrLoginDenied`, `ErrStateMismatch`; with `errors.As`: `*RateLimitError`, `*APIError`, `*CommandError`, `*ExitError`.
-
-App mode (3.6) was tested against a fake Web API and a fake MPRIS service on a private bus only. These points rest on how the Spotify app behaves today, which Spotify does not document:
-
-| What the code assumes | If it is wrong |
-|---|---|
-| The Linux app sends `mpris:trackid` as `/com/spotify/track/<id>` or `spotify:track:<id>`, or at least `xesam:url`. | Nothing is shown as playing. |
-| It reports `Volume`, `Shuffle` and `LoopStatus` changes and accepts setting them, and sends `Seeked`. | Those controls do nothing or show an old value until the next track. |
-| `OpenUri` with an album, playlist or artist starts playing it, also offline when it is downloaded. | The page opens but nothing plays. |
-| The app names its Connect device after the computer. | The lone computer in the list is taken; with two computers Flow says it cannot find this one. |
-| MPRIS describes this computer. When the app controls another device (a speaker, a phone) it may show that device's music, and Flow would then pause it when local music starts. | |
-| `--minimized` keeps the Windows app in the background; without an activation token the Linux desktop does not focus the window. | A Spotify window appears when Flow starts it. |

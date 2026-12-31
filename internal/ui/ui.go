@@ -91,6 +91,7 @@ type UI struct {
 	sideAnim    spring
 	qAnim       spring
 	notice      string
+	noticeUntil time.Time
 	maxed       bool
 	focused     bool
 
@@ -118,6 +119,7 @@ type UI struct {
 
 	settingsTab    string
 	outputBusy     bool
+	sound          soundState
 	folderBusy     bool
 	spotifySetup   spotifySetupState
 	spotifyPages   [3]spotifyCollectionState
@@ -255,9 +257,17 @@ func (u *UI) run(f func() error) {
 	go func() {
 		if err := f(); err != nil {
 			slog.Warn("interface", "error", err)
-			u.post(func() { u.notice = err.Error() })
+			u.post(func() { u.notify(err.Error()) })
 		}
 	}()
+}
+
+// noticeTime is how long an error stays: long enough to read twice, short
+// enough that it is gone when the problem is.
+const noticeTime = 12 * time.Second
+
+func (u *UI) notify(message string) {
+	u.notice, u.noticeUntil = message, time.Now().Add(noticeTime)
 }
 
 func (u *UI) refreshLibrary() {
@@ -307,9 +317,12 @@ func (u *UI) applyEvent(value any) {
 	switch v := value.(type) {
 	case core.PlaybackState:
 		if v.Error != "" && v.Error != u.state.Error {
-			u.notice = v.Error
+			u.notify(v.Error)
 		} else if v.Error == "" && u.notice != "" && u.notice == u.state.Error {
 			u.notice = "" // it works again
+		}
+		if v.Status == core.StatusPlaying && u.state.Status != core.StatusPlaying && v.Error == "" {
+			u.notice = "" // whatever it was about, music plays
 		}
 		u.state = v
 	case core.Queue:

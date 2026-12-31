@@ -5,7 +5,8 @@ Flow is a desktop music player for local files and Spotify. It tries to pass aud
 ## What it plays
 
 - **Local files:** FLAC, ALAC, WAV and AIFF (lossless), MP3 and Ogg Vorbis (lossy), with gapless playback, a library of albums, artists and songs, and local playlists.
-- **Spotify:** your library, playlists and search, including Spotify Lossless. Playback goes through Spotify Soloist, Spotify's own headless player, which you install yourself. See [Connecting Spotify](#connecting-spotify).
+- **Spotify:** your library, playlists and search. Playback goes through Spotify Soloist, Spotify's own headless player, which you install yourself. See [Connecting Spotify](#connecting-spotify). Spotify currently limits Soloist to 160 kbps ([issue 3](https://github.com/spotify/soloist/issues/3)).
+- **Sound:** a six-band equalizer with presets (local files, and Spotify on Linux) and a crossfade of up to 12 seconds (local files).
 
 A queue holds either local tracks or Spotify tracks, never both.
 

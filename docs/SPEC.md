@@ -5,7 +5,7 @@ Flow is an open source (MIT) desktop music player for **local files** and **Spot
 ## 1. What it is for
 
 - Play local lossless files bit-perfect: no resampling, no volume scaling, device switched to the file's sample rate, optional exclusive access.
-- Play Spotify, including Spotify Lossless, through **Spotify Soloist** (Spotify's official headless player), controlled from Flow's own interface.
+- Play Spotify, at the quality Spotify gives it (currently 160 kbps), through **Spotify Soloist** (Spotify's official headless player), controlled from Flow's own interface.
 - Show the **signal path** honestly: source format, what is sent to the device, whether it is bit-perfect and why not, and the Bluetooth codec. On Linux, let the user pick **LDAC** and its quality.
 - Feel light and fast, and follow Apple's Human Interface Guidelines.
 
@@ -20,7 +20,7 @@ In:
 - System: media keys and "now playing" (MPRIS, SMTC, macOS Now Playing), native menu bar on macOS, light and dark.
 - Packages: `.deb`, `.rpm`, `.AppImage`, `.exe` installer, `.dmg`. Nothing else (no zip, no tar).
 
-Out (do not build): Apple Music, YouTube Music, any unofficial Spotify access (librespot, stream grabbing, DRM removal), bundling or downloading Soloist for the user, a mixed Spotify + local queue, crossfade, equalizer, lyrics, podcasts, accounts, telemetry, ads, payments, donations.
+Out (do not build): Apple Music, YouTube Music, any unofficial Spotify access (librespot, stream grabbing, DRM removal), bundling or downloading Soloist for the user, a mixed Spotify + local queue, crossfade of Spotify tracks, lyrics, podcasts, accounts, telemetry, ads, payments, donations.
 
 ## 3. Rules from Spotify that shape the product
 

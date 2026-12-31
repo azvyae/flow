@@ -131,9 +131,6 @@ var ldacRates = map[string]int{"hq": 990, "sq": 660, "mq": 330}
 // playbackBadge is the badge in the playback bar. Over Bluetooth the codec of
 // the link is the honest headline, whatever the file is.
 func playbackBadge(p core.SignalPath) badge {
-	if viaSpotifyApp(p) {
-		return badge{"spotify", "Spotify App", ""}
-	}
 	if p.Quality == "" {
 		return badge{}
 	}
@@ -177,10 +174,4 @@ func playbackBadge(p core.SignalPath) badge {
 		b = badge{"lossy", "Lossy", ""}
 	}
 	return b
-}
-
-// viaSpotifyApp reports that the Spotify app plays: Flow then cannot know the
-// quality, only where it is chosen.
-func viaSpotifyApp(p core.SignalPath) bool {
-	return p.Source != nil && p.Source.Codec == "spotify" && p.Source.Tier == ""
 }

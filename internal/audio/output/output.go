@@ -109,6 +109,17 @@ type Config struct {
 	Format Format
 	// BufferFrames is the ring size. Zero picks half a second.
 	BufferFrames int
+	// Processed says that the player already changes the samples (equalizer,
+	// crossfade) and delivers them as floats. An exclusive stream may then
+	// use any encoding the device takes, and a device with long cycles is
+	// asked for shorter ones, so that a change is heard soon.
+	Processed bool
+	// SourceBits is the bit depth of the integer samples a processed stream
+	// carries, 0 when they come from a float source.
+	SourceBits int
+	// FadeIn makes the first block rise from silence instead of starting at
+	// full level, for a stream that takes over from another one.
+	FadeIn bool
 	// MediaName is shown by the system mixer next to the stream.
 	MediaName string
 }
@@ -213,6 +224,13 @@ type Stream interface {
 	Wake()
 	// Close stops the stream and frees the device.
 	Close() error
+}
+
+// Quantumer is implemented by streams that know how many frames the device
+// takes from the ring at once.
+type Quantumer interface {
+	// Quantum returns that number, 0 when it is not known yet.
+	Quantum() int
 }
 
 // Backend opens streams and lists devices on one audio system.

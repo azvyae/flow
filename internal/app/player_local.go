@@ -125,9 +125,6 @@ func (p *PlayerService) startLocalQueue(tracks []core.Track, req core.PlayReques
 	if len(tracks) == 0 {
 		return errors.New("there are no local tracks to play")
 	}
-	if play {
-		p.cancelStart()
-	}
 	q := &p.localQueue
 	items := q.entries(tracks)
 	baseline := queueUIDs(items)
@@ -296,7 +293,12 @@ func (p *PlayerService) primeLocal() {
 		next.path = path
 	}
 	next.since = time.Now()
-	if err := p.local.SetNext(next.path); err != nil {
+	set := p.local.SetNext
+	if now := q.current(); now != nil && !p.localState.Shuffle && now.Track.Album.ID != "" && now.Track.Album.ID == next.item.Track.Album.ID {
+		// An album is mixed the way it is meant to be heard.
+		set = p.local.SetNextSeamless
+	}
+	if err := set(next.path); err != nil {
 		p.clearFailedPreload(unplayable(next.item.Track, next.path, err), err)
 		return
 	}
