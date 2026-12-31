@@ -3,6 +3,8 @@ package mediakeys
 import (
 	"errors"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -343,7 +345,7 @@ func TestArtwork(t *testing.T) {
 		{Options{}, "javascript:alert(1)", "", ""},
 		{opts, "", "", ""},
 	} {
-		if file, remote := artwork(tc.opts, tc.url); file != tc.file || remote != tc.remote {
+		if file, remote := artwork(tc.opts, tc.url); filepath.ToSlash(strings.TrimPrefix(file, filepath.VolumeName(file))) != tc.file || remote != tc.remote {
 			t.Errorf("artwork(%q) = %q, %q; want %q, %q", tc.url, file, remote, tc.file, tc.remote)
 		}
 	}

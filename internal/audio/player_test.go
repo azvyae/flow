@@ -941,12 +941,14 @@ func TestCorruptTrackMidQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRig(t, Options{})
+	r.cap.SetBudget(0) // the next track is known before the broken one ends
 	if err := r.p.Play(bad); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.p.SetNext(audiotest.Path("b_44_16_2.flac")); err != nil {
 		t.Fatal(err)
 	}
+	r.cap.SetBudget(-1)
 	ev := r.until("error", func(ev Event) bool { return ev.Kind == EventError })
 	if !errors.Is(ev.Err, ErrCorrupt) || ev.Path != bad {
 		t.Fatalf("error event %+v", ev)

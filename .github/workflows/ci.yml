@@ -67,7 +67,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config
+            libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev libasound2-dev pkg-config \
+            squashfs-tools desktop-file-utils
 
       - name: Install the Wails CLI
         # The same version as the library in go.mod.
@@ -111,13 +112,66 @@ jobs:
         working-directory: frontend
         run: bun run build
 
-      - name: Build the app
-        if: runner.os != 'macOS'
-        run: wails3 task build
+      - name: Make sure NSIS is installed
+        if: runner.os == 'Windows'
+        run: |
+          if ! command -v makensis >/dev/null 2>&1; then
+            choco install nsis --no-progress -y
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          fi
 
-      - name: Build the app (universal, bundled and signed ad hoc)
-        # The same steps as a release, without the disk image.
+      - name: Build and package
+        # Exactly what a release builds.
+        run: wails3 task package
+
+      # Install the package the way a user does, start Swara and wait for the
+      # interface to report itself ready. The runners have no sound card, so
+      # this also covers a computer without one.
+      - name: Install and start (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./bin/Swara-linux-amd64.deb xvfb imagemagick
+          mkdir -p smoke
+          xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- bash -c '
+            swara 2> smoke/swara.log & sleep 15; import -window root smoke/linux.png; kill $! || true'
+          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
+
+      - name: Install and start (macOS)
         if: runner.os == 'macOS'
         run: |
-          wails3 task darwin:build:universal
-          wails3 task darwin:create:app:bundle
+          mkdir -p smoke
+          hdiutil attach -nobrowse -mountpoint /tmp/swara bin/Swara-macos.dmg
+          cp -R /tmp/swara/Swara.app /Applications/
+          codesign --verify --deep --strict /Applications/Swara.app
+          lipo -archs /Applications/Swara.app/Contents/MacOS/*
+          /Applications/Swara.app/Contents/MacOS/swara 2> smoke/swara.log & pid=$!
+          sleep 15; screencapture -x smoke/macos.png || true; kill $pid || true
+          cat smoke/swara.log; grep -q "interface ready" smoke/swara.log
+
+      - name: Install and start (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Start-Process -Wait bin\Swara-windows-setup.exe -ArgumentList /S
+          $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Recurse -Filter swara.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "swara.exe was not installed" }
+          Write-Host $exe.FullName
+          $p = Start-Process $exe.FullName -RedirectStandardError smoke\swara.log -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
+          $img.Save("$PWD\smoke\windows.png")
+          Stop-Process $p -ErrorAction SilentlyContinue
+          Get-Content smoke\swara.log
+          if (-not (Select-String -Quiet "interface ready" smoke\swara.log)) { throw "the interface never became ready" }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-${{ runner.os }}
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 7

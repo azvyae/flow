@@ -50,6 +50,10 @@ func newRig(t *testing.T, s fakeSettings, signedIn bool) *rig {
 	r.m.Configure(r.fake.path, Options{DeviceName: "Rig"})
 	r.m.Start()
 	r.w.until(t, "Soloist to run", func() bool { return r.m.Status().Connected })
+	if !s.LoggedOut {
+		// The player learns of the session a moment after the manager connects.
+		r.w.until(t, "the device session", func() bool { return r.p.ready() == nil })
+	}
 	r.ctl = dialControl(t, r.m.Status().Endpoint)
 
 	// Start/Resume Playback: by default Spotify accepts it and tells the
