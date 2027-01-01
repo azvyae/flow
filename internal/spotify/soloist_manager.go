@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -223,6 +224,9 @@ type ManagerConfig struct {
 	// StopGrace is how long Soloist gets to exit after a polite stop before
 	// its process group is killed. Default 3 s.
 	StopGrace time.Duration
+	// ReleaseSettle is how long Soloist keeps running after it gave up its
+	// place as the active device, so that the news reaches Spotify.
+	ReleaseSettle time.Duration
 }
 
 func (c ManagerConfig) withDefaults() ManagerConfig {
@@ -249,6 +253,9 @@ func (c ManagerConfig) withDefaults() ManagerConfig {
 	}
 	if c.StopGrace <= 0 {
 		c.StopGrace = 3 * time.Second
+	}
+	if c.ReleaseSettle <= 0 {
+		c.ReleaseSettle = 400 * time.Millisecond
 	}
 	return c
 }
@@ -846,16 +853,43 @@ func (m *Soloist) runOnce(gen uint64, path string, opts Options, volume *int) ru
 
 		case <-m.wake:
 			m.mu.Lock()
-			keep := !m.closed && m.want && m.gen == gen
+			restart := !m.closed && m.want
+			keep := restart && m.gen == gen
 			m.mu.Unlock()
 			if keep {
 				continue
+			}
+			if !restart {
+				m.letGo()
 			}
 			stopConn()
 			stop()
 			return runOutcome{kind: runStopped}
 		}
 	}
+}
+
+// releaseTimeout bounds how long giving up the device may hold up a stop.
+const releaseTimeout = 1500 * time.Millisecond
+
+// letGo makes Soloist give up its place as the active device before it is
+// stopped for good. Spotify is not told when an active device just
+// disappears, and can then list every device of the account as unavailable
+// (see docs/spotify.md, section 3).
+func (m *Soloist) letGo() {
+	m.mu.Lock()
+	active := m.conn != nil && m.loggedIn && m.active
+	m.mu.Unlock()
+	if !active {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), releaseTimeout)
+	defer cancel()
+	if err := m.Release(ctx); err != nil {
+		m.log.Debug("spotify: Soloist did not give up the device", "reason", logReason(err))
+		return
+	}
+	_ = sleepContext(ctx, m.cfg.ReleaseSettle)
 }
 
 // connectLoop keeps a WebSocket to Soloist open for as long as ctx lives.
@@ -1101,6 +1135,22 @@ func (m *Soloist) Deactivate(ctx context.Context) error {
 	return m.control(ctx, wireCommand{Command: "deactivate"})
 }
 
+// Release pauses Soloist and gives up its place as the active device. What
+// was playing stays loaded: Activate and Play take it up again. It does
+// nothing when Soloist is not the active device.
+func (m *Soloist) Release(ctx context.Context) error {
+	st := m.Status()
+	if !st.Connected || !st.LoggedIn || !st.Active {
+		return nil
+	}
+	// Soloist refuses to pause what is not playing.
+	var refused *CommandError
+	if err := m.Pause(ctx); err != nil && !errors.As(err, &refused) {
+		return err
+	}
+	return m.Deactivate(ctx)
+}
+
 // AuthState asks Soloist whether it has a Spotify Connect session.
 func (m *Soloist) AuthState(ctx context.Context) (AuthStateEvent, error) {
 	ev, err := m.command(ctx, wireCommand{Command: "get_auth_state"}, "auth_state", nil)
@@ -1157,6 +1207,10 @@ func validAPIKey(key string) bool {
 	return true
 }
 
+// appCredential matches the client ID and the client secret of an app in
+// Spotify's dashboard. Soloist would save either as its key without a word.
+var appCredential = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 // SetupAPIKey saves the user's own Soloist API key by running
 // "soloist setup-api-key" and writing the key to its standard input, the
 // way the command-line reference describes for scripts. Soloist stores the
@@ -1169,7 +1223,10 @@ func validAPIKey(key string) bool {
 func (m *Soloist) SetupAPIKey(ctx context.Context, key string) error {
 	key = strings.TrimSpace(key)
 	if !validAPIKey(key) {
-		return errors.New("spotify: that does not look like a Soloist API key (no spaces, plain characters only)")
+		return ErrInvalidKey
+	}
+	if appCredential.MatchString(key) {
+		return ErrAppCredential
 	}
 	m.mu.Lock()
 	path, opts, wanted := m.path, m.opts, m.want
@@ -1202,7 +1259,11 @@ func (m *Soloist) SetupAPIKey(ctx context.Context, key string) error {
 		// Soloist hides the key it reads, so its output is safe to show; it
 		// is cut short anyway.
 		msg := strings.TrimSpace(string(bytes.ToValidUTF8(out[:min(len(out), 300)], nil)))
-		return fmt.Errorf("spotify: soloist setup-api-key failed: %w: %s", err, msg)
+		reason := ErrKeyNotSaved
+		if soloistBusy(msg) {
+			reason = ErrSoloistBusy
+		}
+		return fmt.Errorf("%w: soloist setup-api-key: %w: %s", reason, err, msg)
 	}
 	return nil
 }

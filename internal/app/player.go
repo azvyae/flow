@@ -50,6 +50,7 @@ type spotifyPlayback interface {
 	PlayTracks(context.Context, []string, int) error
 	Pause(context.Context) error
 	Resume(context.Context) error
+	Release(context.Context) error
 	Next(context.Context) error
 	Previous(context.Context) error
 	Seek(context.Context, int64) error
@@ -542,6 +543,24 @@ func (p *PlayerService) StopPlayback() error {
 			p.localQueue.finished, p.localQueue.staged = false, nil
 			p.refreshLocal()
 		}
+		return nil
+	})
+}
+
+// Sleep gets Spotify ready for the computer to sleep: the music pauses and
+// Spotify hears that Flow's player is gone for now. Resume goes on from there.
+func (p *PlayerService) Sleep() error {
+	return p.command("prepare for sleep", func() error {
+		if p.remote == nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(p.ctx, 2*time.Second)
+		defer cancel()
+		if err := p.remote.Release(ctx); err != nil {
+			return err
+		}
+		p.remoteMayPlay = false
+		p.changed(true, false)
 		return nil
 	})
 }

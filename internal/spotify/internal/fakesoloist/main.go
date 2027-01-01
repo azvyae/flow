@@ -38,6 +38,7 @@ type settings struct {
 	LoggedOut     bool   `json:"logged_out"`      // start without a Spotify Connect session
 	NoWebSocket   bool   `json:"no_websocket"`    // start without the WebSocket, as Soloist does when the port is taken
 	SpawnChild    string `json:"spawn_child"`     // host:port a child process connects to and holds open
+	KeyError      string `json:"key_error"`       // setup-api-key fails with this text
 }
 
 func exeDir() string {
@@ -69,6 +70,9 @@ func main() {
 	}
 	cfg := loadSettings()
 	if len(args) > 0 && args[0] == "setup-api-key" {
+		if cfg.KeyError != "" {
+			fail("%s", cfg.KeyError)
+		}
 		setupAPIKey(args[1:])
 		return
 	}

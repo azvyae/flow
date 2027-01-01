@@ -96,6 +96,13 @@ func run(logger *slog.Logger, launch desktop.Launch, files *fileOpener) error {
 	})
 	defer stopPreferences()
 
+	stopSleep := desktop.WatchSleep(ctx, logger, func() {
+		if err := sh.player.Sleep(); err != nil {
+			logger.Warn("prepare for sleep", "error", err)
+		}
+	})
+	defer stopSleep()
+
 	tray := desktop.NewTray(context.Background(), logger, sh.trayAction, sh.show, sh.Quit, sh.trayLost)
 	sh.attachTray(tray)
 	desktop.InstallMenu(sh.action)

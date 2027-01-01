@@ -498,6 +498,9 @@ func (s *Service) compute() (core.SpotifyStatus, string) {
 // Soloist printed, which usually say what is wrong (for example a missing
 // API key).
 func soloistFailure(err error) string {
+	if errors.Is(err, ErrSoloistBusy) {
+		return "Soloist is already running outside Flow. Quit it, then try again."
+	}
 	var xe *ExitError
 	if errors.As(err, &xe) {
 		msg := fmt.Sprintf("Soloist stopped (exit code %d).", xe.Code)

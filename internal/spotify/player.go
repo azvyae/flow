@@ -525,6 +525,10 @@ func (p *Player) Pause(ctx context.Context) error {
 	return err
 }
 
+// Release pauses playback and gives up the device, so that Spotify does not
+// wait for a player that is about to fall silent. Resume takes it up again.
+func (p *Player) Release(ctx context.Context) error { return p.soloist.Release(ctx) }
+
 // Next skips to the next track.
 func (p *Player) Next(ctx context.Context) error {
 	if err := p.ready(); err != nil {

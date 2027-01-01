@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -596,9 +597,12 @@ func TestSetupAPIKey(t *testing.T) {
 
 	ctx := testContext(t)
 	for _, bad := range []string{"", "has space", "tab\there", "caf\u00e9"} {
-		if err := m.SetupAPIKey(ctx, bad); err == nil {
-			t.Errorf("key %q was accepted", bad)
+		if err := m.SetupAPIKey(ctx, bad); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("key %q: %v, want ErrInvalidKey", bad, err)
 		}
+	}
+	if err := m.SetupAPIKey(ctx, "7fe5c4df0ed14609a8848fcbeae405bb"); !errors.Is(err, ErrAppCredential) {
+		t.Errorf("a client ID as the key: %v, want ErrAppCredential", err)
 	}
 	const key = "fake-key-0123456789"
 	if err := m.SetupAPIKey(ctx, key); err != nil {
@@ -616,6 +620,120 @@ func TestSetupAPIKey(t *testing.T) {
 				t.Fatalf("the key is on the command line of start %d", n)
 			}
 		}
+	}
+}
+
+func TestSetupAPIKeySaysWhatIsWrong(t *testing.T) {
+	for text, want := range map[string]error{
+		"Error: cannot lock data directory for API key setup: Resource temporarily unavailable": ErrSoloistBusy,
+		"Error: disk full": ErrKeyNotSaved,
+	} {
+		f := installFake(t, fakeSettings{KeyError: text})
+		m, _ := testManager(t, ManagerConfig{})
+		m.Configure(f.path, Options{DataDir: f.dir})
+		if err := m.SetupAPIKey(testContext(t), "fake-key-0123456789"); !errors.Is(err, want) {
+			t.Errorf("%q: %v, want %v", text, err, want)
+		}
+	}
+	busy := &ExitError{Code: 1, Output: `Error: another session is running for data directory "/d". | Stop the running session before starting soloist again.`}
+	if got := soloistFailure(busy); !strings.Contains(got, "outside Flow") {
+		t.Errorf("a start beside another Soloist reads %q", got)
+	}
+}
+
+// TestActiveDeviceIsGivenUp follows what Soloist is told when it is stopped
+// for good, and that a restart keeps the device.
+func TestActiveDeviceIsGivenUp(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		play   bool
+		stop   func(*testing.T, *Soloist)
+		letsGo bool
+	}{
+		{"Stop", true, func(t *testing.T, m *Soloist) {
+			if err := m.Stop(testContext(t)); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"Close", true, func(t *testing.T, m *Soloist) {
+			if err := m.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"Close while not active", false, func(t *testing.T, m *Soloist) {
+			if err := m.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		{"Restart", true, func(_ *testing.T, m *Soloist) { m.Restart() }, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := installFake(t, fakeSettings{})
+			m, w := testManager(t, ManagerConfig{})
+			var mu sync.Mutex
+			var paused, inactive, gone bool
+			m.onEvent(func(ev Event) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch e := ev.(type) {
+				case PlaybackStateEvent:
+					paused = paused || e.Status == "paused" && !gone
+				case DeviceChangedEvent:
+					inactive = inactive || !e.IsActive && !gone
+				case ConnectionEvent:
+					gone = gone || !e.Connected
+				}
+				w.poke()
+			})
+			m.Configure(f.path, Options{})
+			m.Start()
+			w.until(t, "Soloist to run", func() bool { st := m.Status(); return st.Connected && st.LoggedIn })
+			if tt.play {
+				if err := m.Play(testContext(t), "spotify:album:abc"); err != nil {
+					t.Fatal(err)
+				}
+				w.until(t, "the device to be active", func() bool { return m.Status().Active })
+			}
+			tt.stop(t, m)
+			w.until(t, "the connection to end", func() bool { mu.Lock(); defer mu.Unlock(); return gone })
+			mu.Lock()
+			defer mu.Unlock()
+			if inactive != tt.letsGo {
+				t.Errorf("gave up the device: %v, want %v", inactive, tt.letsGo)
+			}
+			if tt.letsGo && !paused {
+				t.Error("the music was not paused first")
+			}
+		})
+	}
+}
+
+func TestReleaseCanBeTakenBack(t *testing.T) {
+	f := installFake(t, fakeSettings{})
+	m, w := testManager(t, ManagerConfig{})
+	m.Configure(f.path, Options{})
+	m.Start()
+	w.until(t, "Soloist to run", func() bool { st := m.Status(); return st.Connected && st.LoggedIn })
+	ctx := testContext(t)
+	if err := m.Release(ctx); err != nil {
+		t.Fatalf("Release while not active: %v", err)
+	}
+	if err := m.Play(ctx, "spotify:album:abc"); err != nil {
+		t.Fatal(err)
+	}
+	w.until(t, "the device to be active", func() bool { return m.Status().Active })
+	if err := m.Release(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.until(t, "the device to be given up", func() bool { return !m.Status().Active })
+	if err := m.Activate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Play(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := m.PlaybackState(ctx); err != nil || st.Status != "playing" || st.Context.URI != "spotify:album:abc" {
+		t.Fatalf("after taking it back: %+v, %v", st, err)
 	}
 }
 

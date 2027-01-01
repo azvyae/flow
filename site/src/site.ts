@@ -41,6 +41,7 @@ export const LINKS = {
     soloist: "https://developer.spotify.com/documentation/soloist/reference/downloads-and-updates",
     limit: "https://github.com/spotify/soloist/issues/3",
     access: "https://www.spotify.com/account/apps/",
+    webplayer: "https://open.spotify.com/",
     spotifyPrivacy: "https://www.spotify.com/legal/privacy-policy/",
     release: `${REPO}/releases/latest`,
     source: REPO,
@@ -57,7 +58,7 @@ export const SOLOIST = {
 };
 
 /** Day the pages last changed in substance. */
-export const UPDATED = "2026-12-31";
+export const UPDATED = "2027-01-01";
 
 /** Where the file of an address is written. */
 export const fileOf = (path: string) => (path.endsWith("/") ? `${path}index.html` : `${path}.html`);

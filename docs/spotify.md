@@ -47,7 +47,7 @@ The interface can show these steps as they are. The right column says which fiel
 | 6 | Save the key in Soloist: open a terminal in the extracted folder and run `./soloist setup-api-key` (Windows PowerShell: `.\soloist.exe setup-api-key`), paste the key, press Enter. Flow can do this step instead: it passes a key the user types to that same command. | |
 | 7 | In Flow choose the Soloist file (or its folder). Flow shows its version and the date it stops working. | `soloistFound`, `soloistVersion`, `soloistExpiresAt` |
 | 8 | Choose **Sign in**. The browser opens Spotify's page; agree; come back to Flow. | `loggedIn`, `user` |
-| 9 | Once: open the Spotify app on a phone or computer on the same network, open the device picker and choose the device named like in Flow's settings ("Flow" by default). | `soloistRunning`, then `deviceLoggedIn` |
+| 9 | Once: open the Spotify app on a phone or computer on the same network, play a song, open the device picker and choose the device named like in Flow's settings ("Flow" by default). If everything there is unavailable, play a song at open.spotify.com, then close and reopen the Spotify app. | `soloistRunning`, then `deviceLoggedIn` |
 
 After that Flow starts and stops Soloist by itself, and the device restores its session on every start.
 
@@ -93,6 +93,8 @@ Changing any option restarts Soloist, because it "does not currently read a conf
 ### 3.2 How the device gets its Spotify session
 
 Not from Flow, and not from the Web API token. "Spotify Soloist does not open a browser or ask for a username and password. It logs in through Spotify Connect": the user selects the device in the Spotify app on the same local network, Soloist "authenticates and stores the session in its data directory", and "on later restarts, Spotify Soloist restores the stored session automatically". The API key is sent by Soloist "during Spotify Connect login to prove that the device is allowed to use Spotify Soloist".
+
+The network matters for this step only. Soloist erases the session by itself when Spotify refuses it, and the step has to be repeated.
 
 Flow learns the result from the `auth_state` event (`logged_in`). Until then every command that needs a session fails with `ErrDeviceNotLoggedIn`, and the interface shows step 9.
 
@@ -151,6 +153,7 @@ stateDiagram-v2
 ```
 
 - Soloist runs exactly while the user is signed in (a stored token exists). Sign-out stops it.
+- **The device is given up first.** Before Flow stops an active Soloist for good (quit, sign-out, a new key), it sends `pause` and `deactivate` and lets it run for another 0.4 s. On Linux the same two commands go out when the computer is about to sleep (`PrepareForSleep` of systemd-logind, with a delay lock). When an active device just disappears, Spotify can list every device of the account as unavailable: [music-assistant/support#7731](https://github.com/music-assistant/support/issues/7731) measured that, and it happened with Flow on 1 January 2027. Whether giving up the device prevents it in every case is not proven. `activate` and `play` go on from the same position (measured with Soloist 2.1.1.26).
 - It is started in its own process group (Linux, macOS) or job object (Windows). Stopping sends SIGTERM to the group, waits up to 3 s, then SIGKILL to the group; on Windows the job is terminated. Nothing Soloist started is left behind.
 - If Flow itself dies without cleaning up: on Linux the kernel sends Soloist SIGTERM (parent death signal), on Windows closing the job handle kills it. macOS has no such mechanism, so there Soloist survives a crash of Flow until it is stopped by hand; the next start then fails with "another Spotify Soloist process already using the data directory" (exit code 1), which the status shows.
 - **Exit code 10** is reported as `expired` and never restarted. Other exits are restarted with the back-off above; a run that lasted a minute resets the count. After six failures in a row Flow stops trying and shows Soloist's last lines (for example a missing API key) until the user retries.

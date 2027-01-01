@@ -58,6 +58,7 @@ type fakeSettings struct {
 	LoggedOut     bool   `json:"logged_out,omitempty"`
 	NoWebSocket   bool   `json:"no_websocket,omitempty"`
 	SpawnChild    string `json:"spawn_child,omitempty"`
+	KeyError      string `json:"key_error,omitempty"`
 }
 
 // fakeInstall is one private copy of the fake Soloist with its settings.
@@ -168,6 +169,9 @@ func testManager(t *testing.T, cfg ManagerConfig) (*Soloist, *watcher) {
 	}
 	if cfg.StopGrace == 0 {
 		cfg.StopGrace = 2 * time.Second
+	}
+	if cfg.ReleaseSettle == 0 {
+		cfg.ReleaseSettle = time.Millisecond
 	}
 	m := NewSoloist(cfg)
 	w := newWatcher()
