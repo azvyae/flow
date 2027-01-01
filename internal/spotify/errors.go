@@ -3,6 +3,7 @@ package spotify
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -46,6 +47,15 @@ var (
 	ErrSoloistInvalid = errors.New("spotify: the file is not a working Soloist executable")
 	// ErrSoloistExpired means the build is older than 90 days (exit code 10).
 	ErrSoloistExpired = errors.New("spotify: this Soloist build has expired, download a newer one")
+	// ErrSoloistBusy means another Soloist is using the same data directory.
+	ErrSoloistBusy = errors.New("spotify: another Soloist is already running")
+	// ErrInvalidKey means a text cannot be a Soloist API key.
+	ErrInvalidKey = errors.New("spotify: that does not look like a Soloist API key")
+	// ErrAppCredential means the client ID or the client secret of the
+	// user's app was given where the Soloist API key belongs.
+	ErrAppCredential = errors.New("spotify: that is a credential of the app, not the Soloist API key")
+	// ErrKeyNotSaved means Soloist could not store its API key.
+	ErrKeyNotSaved = errors.New("spotify: Soloist could not save its API key")
 	// ErrSoloistNotRunning means there is no live connection to Soloist.
 	ErrSoloistNotRunning = errors.New("spotify: Soloist is not running")
 	// ErrDeviceNotLoggedIn means Soloist has no Spotify Connect session yet:
@@ -125,9 +135,19 @@ func (e *ExitError) Error() string {
 	return fmt.Sprintf("spotify: Soloist stopped with code %d", e.Code)
 }
 
-// Is maps the documented exit code 10 to ErrSoloistExpired.
+// Is maps the documented exit code 10 to ErrSoloistExpired, and a data
+// directory that is in use to ErrSoloistBusy.
 func (e *ExitError) Is(target error) bool {
-	return target == ErrSoloistExpired && e.Code == ExitCodeExpired
+	return target == ErrSoloistExpired && e.Code == ExitCodeExpired ||
+		target == ErrSoloistBusy && soloistBusy(e.Output)
+}
+
+// soloistBusy recognises what Soloist prints when another Soloist holds its
+// data directory: the first text comes from a start, the second from
+// "setup-api-key" (2.1.1).
+func soloistBusy(output string) bool {
+	return strings.Contains(output, "another session is running") ||
+		strings.Contains(output, "cannot lock data directory")
 }
 
 // ExitCodeExpired is the documented exit code of an expired Soloist build.

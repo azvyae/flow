@@ -177,7 +177,7 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 		wide("setup/save-key", "Continue", "", buttonProminent, free && strings.TrimSpace(s.apiKey.Text()) != "", func() {
 			secret := strings.TrimSpace(s.apiKey.Text())
 			s.apiKey = widget.Editor{Mask: '•'}
-			u.spotifyWork("Starting the player…", "", "Soloist did not accept the key. Copy it again and retry.", func() error {
+			u.spotifyWork("Starting the player…", "", "", func() error {
 				if err := u.b.Spotify.SetupSoloistAPIKey(secret); err != nil {
 					return err
 				}
@@ -185,14 +185,22 @@ func (u *UI) drawSpotifySetup(gtx C, w int) int {
 				return nil
 			}, func() { s.rekey = false })
 		})
+		if st.Error != "" && free {
+			quiet("setup/retry", "Try Again", func() {
+				u.run(func() error { u.b.Spotify.RetrySoloist(); return nil })
+			})
+		}
 		if s.rekey {
 			quiet("setup/keep-key", "Cancel", func() { s.rekey = false })
 		}
 	case stepPair:
-		title("Choose Flow once", "Open Spotify on your phone or computer, tap the devices button, and choose “"+deviceName(st)+"”. Both must be on the same network.")
+		title("Choose Flow once", "Open Spotify on your phone or computer, play a song, tap the devices button, and choose “"+deviceName(st)+"”. Both need the same network, just this once.")
 		u.icon(gtx, rect(0, y, w, gtx.Dp(56)), "broadcast", 44, u.th.text3)
 		y += gtx.Dp(70)
 		para("Waiting for Spotify…", u.th.text3)
+		y += gtx.Dp(6)
+		para("Is “"+deviceName(st)+"” unavailable? Play a song in Spotify’s web player, then close Spotify on your phone, open it again, and choose “"+deviceName(st)+"”.", u.th.text2)
+		quiet("setup/web-player", "Open Web Player", func() { u.openExternal(spotifyHome) })
 		quiet("setup/rekey", "Change the Soloist Key", func() { s.rekey = true })
 	case stepDone:
 		title("Spotify is ready", spotifyAccount(st)+".")

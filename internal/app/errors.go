@@ -92,10 +92,14 @@ func plainText(err error) string {
 		{spotify.ErrSoloistExpired, "This Soloist build has expired. Download the current build from Spotify and replace the file."},
 		{spotify.ErrSoloistNotFound, "Soloist was not found. Choose the file in Spotify Setup."},
 		{spotify.ErrSoloistInvalid, "The chosen file is not a working copy of Soloist."},
-		{spotify.ErrDeviceNotLoggedIn, "Soloist is not paired yet. Open Spotify on a device on the same network and choose Flow's player in its device picker."},
+		{spotify.ErrSoloistBusy, "Soloist is already running outside Flow. Quit it, then try again."},
+		{spotify.ErrInvalidKey, "That does not look like a Soloist key. Copy it again and retry."},
+		{spotify.ErrAppCredential, "That is the ID or secret of your app. The Soloist key is on the page that Get the Key opens."},
+		{spotify.ErrKeyNotSaved, "Soloist could not save the key. Copy it again and retry."},
+		{spotify.ErrDeviceNotLoggedIn, "Flow's player is not paired with Spotify. Pair it once in Spotify Setup."},
 		{spotify.ErrCommandTimeout, "Soloist did not answer in time. Try again."},
 		{spotify.ErrSoloistNotRunning, "Soloist is not running. Check it in Spotify Setup."},
-		{spotify.ErrNoActiveDevice, "Spotify does not see Flow's player yet. Try again in a moment. If it stays that way, check that Soloist is paired with the account you signed in with."},
+		{spotify.ErrNoActiveDevice, "Spotify does not see Flow's player yet. Try again in a moment. If it stays that way, play a song at open.spotify.com, then try again."},
 	} {
 		if errors.Is(err, known.err) {
 			return known.text

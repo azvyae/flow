@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -323,6 +324,18 @@ func (r *playerTestSpotify) Pause(context.Context) error {
 	r.state.Status = core.StatusPaused
 	return nil
 }
+func (r *playerTestSpotify) Resume(context.Context) error {
+	r.calls = append(r.calls, "resume")
+	r.playing = true
+	r.state.Status = core.StatusPlaying
+	return nil
+}
+func (r *playerTestSpotify) Release(ctx context.Context) error {
+	r.calls = append(r.calls, "release")
+	r.playing = false
+	r.state.Status = core.StatusPaused
+	return ctx.Err()
+}
 func (r *playerTestSpotify) SetVolume(_ context.Context, volume float64) error {
 	r.volume, r.state.Volume = volume, volume
 	return nil
@@ -424,5 +437,22 @@ published:
 	}
 	if err := p.Resume(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("resume after shutdown = %v", err)
+	}
+}
+
+func TestSleepReleasesSpotifyAndKeepsTheTrack(t *testing.T) {
+	remote := &playerTestSpotify{state: core.PlaybackState{
+		Source: core.SourceSpotify, Status: core.StatusStopped, Repeat: core.RepeatOff, Volume: 0.7,
+	}}
+	p, local, _ := newPlayerTest(t, remote, nil)
+	remote.local = local
+	requirePlayerOK(t, p.Play(core.PlayRequest{ContextID: "spotify:album:abc"}))
+	requirePlayerOK(t, p.Sleep())
+	if s := p.State(); s.Source != core.SourceSpotify || s.Status != core.StatusPaused {
+		t.Fatalf("after sleep: %+v", s)
+	}
+	requirePlayerOK(t, p.Resume())
+	if got := strings.Join(remote.calls, ", "); got != "play spotify:album:abc , release, resume" {
+		t.Errorf("Soloist was asked to: %s", got)
 	}
 }

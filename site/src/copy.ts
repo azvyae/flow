@@ -299,8 +299,8 @@ export const COPY: Record<Lang, Copy> = {
                 {
                     title: "Choose Flow once",
                     body: [
-                        "Open Spotify on your phone or computer, on the same network. Tap the devices button and choose **Flow**.",
-                        "Flow notices this by itself and says **Spotify is ready**. You do not need to do it again next time.",
+                        "Open Spotify on your phone or computer, on the same network, and play a song. Tap the devices button and choose **Flow**.",
+                        "Flow notices this by itself and says **Spotify is ready**. You do this once. After that Flow plays on any network.",
                     ],
                 },
             ],
@@ -343,6 +343,12 @@ export const COPY: Record<Lang, Copy> = {
                     title: "Flow is not in the list of devices",
                     body: [
                         "Keep Flow open, and check that both devices are on the same network. A guest network often keeps devices apart.",
+                    ],
+                },
+                {
+                    title: "Spotify says Flow is unavailable",
+                    body: [
+                        "Look at the other devices in the list. If they are unavailable too, Spotify itself is stuck. Play a song in [Spotify’s web player](webplayer), close Spotify on your phone, open it again and choose **Flow**. It can take a few minutes.",
                     ],
                 },
                 {
@@ -674,8 +680,8 @@ export const COPY: Record<Lang, Copy> = {
                 {
                     title: "Pilih Flow sekali",
                     body: [
-                        "Buka Spotify di HP atau komputer, di jaringan yang sama. Ketuk tombol perangkat dan pilih **Flow**.",
-                        "Flow tahu sendiri dan menampilkan **Spotify is ready**. Lain kali tidak perlu diulang.",
+                        "Buka Spotify di HP atau komputer, di jaringan yang sama, lalu putar lagu. Ketuk tombol perangkat dan pilih **Flow**.",
+                        "Flow tahu sendiri dan menampilkan **Spotify is ready**. Cukup sekali. Setelah itu Flow bisa dipakai di jaringan mana pun.",
                     ],
                 },
             ],
@@ -720,6 +726,12 @@ export const COPY: Record<Lang, Copy> = {
                     title: "Flow tidak muncul di daftar perangkat",
                     body: [
                         "Biarkan Flow terbuka, dan pastikan kedua perangkat ada di jaringan yang sama. Wi-Fi tamu sering memisahkan perangkat satu sama lain.",
+                    ],
+                },
+                {
+                    title: "Spotify bilang Flow unavailable",
+                    body: [
+                        "Lihat perangkat lain di daftar itu. Kalau semuanya unavailable, Spotify-nya yang macet. Putar lagu di [web player Spotify](webplayer), tutup Spotify di HP, buka lagi, lalu pilih **Flow**. Kadang perlu beberapa menit.",
                     ],
                 },
                 {
