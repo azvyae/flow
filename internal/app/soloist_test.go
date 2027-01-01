@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func soloistArchive(t *testing.T, path string, names ...string) {
@@ -37,11 +38,21 @@ func TestFindSoloist(t *testing.T) {
 	}
 	// A bad archive is refused and leaves the working copy alone.
 	bad := t.TempDir()
-	soloistArchive(t, filepath.Join(bad, "soloist_release_bad.tar.gz"), "../escape", soloistName())
+	badArchive := filepath.Join(bad, "soloist_release_bad.tar.gz")
+	soloistArchive(t, badArchive, "../escape", soloistName())
+	// Only an archive newer than the copy is opened, and the clock of a file
+	// system can be too coarse to tell two writes in a test apart.
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(badArchive, later, later); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := findSoloist(bad, own); err == nil {
 		t.Fatal("a name outside the folder was accepted")
 	}
 	if _, err := os.Stat(p); err != nil {
 		t.Fatalf("the old copy is gone: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(own), "escape")); err == nil {
+		t.Fatal("the archive wrote outside its folder")
 	}
 }
